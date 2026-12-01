@@ -1,0 +1,21 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Claude Chat",
+        "description": "Liga o Assist à app Claude Chat. O URL e o token estão na app, em Definições → Ligação.",
+        "data": {
+          "url": "URL da app",
+          "token": "Token"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Não consegui ligar à app Claude Chat. Confirma que está a correr e que o URL está certo.",
+      "invalid_auth": "Token inválido."
+    },
+    "abort": {
+      "already_configured": "A integração Claude Chat já está configurada."
+    }
+  }
+}

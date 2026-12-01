@@ -593,8 +593,59 @@
       <dt>Versão</dt><dd>${esc(e.versao)}</dd>
       <dt>Home Assistant (ha-mcp)</dt><dd><span class="ponto ${!m.configurado || !m.ok ? 'mal' : m.readOnlyMode ? 'meio' : 'ok'}" style="display:inline-block;margin-right:6px"></span>${esc(mcpTxt)}</dd>
       <dt>Modelo por omissão</dt><dd>${esc(e.modelo)}</dd>
+      <dt>Modelo do Assist</dt><dd>${esc(e.modelo_assist || 'haiku')}</dd>
       <dt>Confirmar alterações</dt><dd>${e.confirmar ? 'sim' : 'não'}</dd>
-    </dl>`;
+    </dl>
+    <div class="assist-bloco">
+      <h3>Assist do Home Assistant</h3>
+      <p class="ajuda">Para o Assist (janela de conversa e voz) responder por esta app, instala a integração <b>Claude Chat</b> e usa estes dados:</p>
+      <dl class="tabela-estado" id="assist-dados"><dt>URL</dt><dd>…</dd><dt>Token</dt><dd>…</dd></dl>
+    </div>`;
+    loadAssistInfo();
+  }
+
+  async function loadAssistInfo() {
+    try {
+      const r = await api('api/assist/token');
+      const box = $('#assist-dados');
+      if (!box) return;
+      box.innerHTML = '';
+      const linha = (rot, valor, segredo) => {
+        box.append(el('dt', null, esc(rot)));
+        const dd = el('dd', 'mono');
+        const span = el('span');
+        span.textContent = segredo ? '•'.repeat(16) : valor;
+        dd.append(span, ' ');
+        if (segredo) {
+          const ver = el('button', 'btn-link', 'mostrar');
+          ver.type = 'button';
+          ver.addEventListener('click', () => {
+            const vis = span.textContent === valor;
+            span.textContent = vis ? '•'.repeat(16) : valor;
+            ver.textContent = vis ? 'mostrar' : 'esconder';
+          });
+          dd.append(ver, ' ');
+        }
+        const cop = el('button', 'btn-link', 'copiar');
+        cop.type = 'button';
+        cop.addEventListener('click', async () => {
+          try {
+            await navigator.clipboard.writeText(valor);
+            cop.textContent = 'copiado';
+          } catch {
+            span.textContent = valor;
+            cop.textContent = 'seleciona e copia';
+          }
+          setTimeout(() => { cop.textContent = 'copiar'; }, 2000);
+        });
+        dd.append(cop);
+        box.append(dd);
+      };
+      linha('URL', r.url, false);
+      linha('Token', r.token, true);
+    } catch (e) {
+      console.warn(e);
+    }
   }
 
   async function abrirDefinicoes(tab = 'conta') {

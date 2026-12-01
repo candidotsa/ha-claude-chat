@@ -2,10 +2,11 @@
 // Criado por IA (Claude) para o projeto ha-claude-chat.
 import http from 'node:http';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
-import { DEV, INSTR_FILE, MODELOS, PORT, VERSION, ensureDirs, loadOptions, log } from './lib/config.mjs';
+import { DEV, INSTR_FILE, MODELOS, PORT, VERSION, checkAssistToken, ensureDirs, getAssistToken, loadOptions, log } from './lib/config.mjs';
 import { deleteConv, listConvs, saveConv } from './lib/store.mjs';
 import { ChatManager, readInstructions, writeInstructions } from './lib/agent.mjs';
 import { mcpStatus, refreshToolAnnotations } from './lib/permissions.mjs';
@@ -22,6 +23,7 @@ const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; cha
 const INGRESS_IP = '172.30.32.2';
 
 ensureDirs();
+getAssistToken();
 if (!fs.existsSync(INSTR_FILE)) {
   try {
     fs.copyFileSync(path.join(ROOT, 'defaults/CLAUDE.md'), INSTR_FILE);
@@ -111,6 +113,7 @@ async function api(req, res, p) {
       conta: await cachedAuth(force),
       mcp: { configurado: Boolean(opts.mcp_url), ...mcpStatus() },
       modelo: opts.modelo,
+      modelo_assist: opts.modelo_assist,
       modelos: MODELOS,
       confirmar: opts.confirmar_alteracoes,
       a_correr: chat.runningIds(),
@@ -147,6 +150,17 @@ async function api(req, res, p) {
     }
   }
 
+  // --- Assist do HA (integração "Claude Chat"); autenticado por token ---
+  if (p === 'api/assist/ping' && m === 'GET') return json(res, 200, { ok: true, versao: VERSION });
+  if (p === 'api/assist' && m === 'POST') {
+    const body = await readBody(req);
+    const r = await chat.assist(typeof body.conversa === 'string' ? body.conversa : null, body.texto);
+    return json(res, 200, { resposta: r.resposta, conversa: body.conversa || null, conversa_app: r.conv });
+  }
+  if (p === 'api/assist/token' && m === 'GET') {
+    return json(res, 200, { token: getAssistToken(), url: `http://${os.hostname()}:${PORT}` });
+  }
+
   if (p === 'api/instrucoes') {
     if (m === 'GET') return json(res, 200, { texto: readInstructions(), caminho: INSTR_FILE });
     if (m === 'PUT') {
@@ -173,14 +187,18 @@ async function api(req, res, p) {
   return json(res, 404, { erro: 'não encontrado' });
 }
 
+const ASSIST_PATHS = new Set(['api/assist', 'api/assist/ping']);
+
 const server = http.createServer(async (req, res) => {
-  if (!allowed(req)) {
-    res.writeHead(403);
-    res.end('Acesso só através do Home Assistant.');
-    return;
-  }
   const url = new URL(req.url, 'http://x');
   const p = url.pathname.replace(/^\/+/, '');
+  // O Assist chega diretamente do HA (rede interna), com token; o resto só pelo ingress.
+  const ok = ASSIST_PATHS.has(p) ? checkAssistToken(req.headers.authorization) : allowed(req);
+  if (!ok) {
+    res.writeHead(ASSIST_PATHS.has(p) ? 401 : 403, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ erro: ASSIST_PATHS.has(p) ? 'token inválido' : 'acesso só através do Home Assistant' }));
+    return;
+  }
   try {
     if (p.startsWith('api/')) return await api(req, res, p);
     if (p.startsWith('vendor/')) {
@@ -279,7 +297,7 @@ setInterval(() => {
 server.listen(PORT, () => {
   const opts = loadOptions();
   log(`Claude Chat ${VERSION} a ouvir na porta ${PORT}${DEV ? ' (modo de desenvolvimento)' : ''}`);
-  log(`modelo por omissão: ${opts.modelo}; confirmar alterações: ${opts.confirmar_alteracoes}`);
+  log(`modelo por omissão: ${opts.modelo}; modelo do Assist: ${opts.modelo_assist}; confirmar alterações: ${opts.confirmar_alteracoes}`);
   if (!opts.mcp_url) log('AVISO: falta o URL do servidor ha-mcp nas opções da app.');
   else refreshToolAnnotations(opts.mcp_url).catch(() => {});
   cachedAuth(true).then((a) => log('conta Claude:', a.loggedIn ? `sessão iniciada (${a.method})` : a.viaOpcao || 'sem sessão iniciada'));

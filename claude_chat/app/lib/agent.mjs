@@ -3,7 +3,7 @@
 import fs from 'node:fs';
 import { CONFIG_DIR, INSTR_FILE, VERSION, loadOptions, log } from './config.mjs';
 import { newConv, loadConv, saveConv, uid } from './store.mjs';
-import { MCP_NAME, classify, describeTool, mcpStatus, refreshToolAnnotations } from './permissions.mjs';
+import { MCP_NAME, assistPermite, classify, describeTool, mcpStatus, refreshToolAnnotations } from './permissions.mjs';
 
 let queryImpl = null;
 async function getQuery() {
@@ -16,6 +16,7 @@ async function getQuery() {
 
 const APPROVAL_TIMEOUT_MS = 15 * 60 * 1000;
 const RESULT_MAX = 6000;
+const ASSIST_TIMEOUT_MS = 100 * 1000;
 
 export function readInstructions() {
   try {
@@ -32,7 +33,7 @@ export function writeInstructions(text) {
   fs.renameSync(tmp, INSTR_FILE);
 }
 
-function buildSystemPrompt(opts) {
+function buildSystemPrompt(opts, modo = 'app') {
   const tz = process.env.TZ || 'Europe/Lisbon';
   let now;
   try {
@@ -69,6 +70,16 @@ function buildSystemPrompt(opts) {
     '<instrucoes_do_utilizador>',
     instr || '(ainda vazio)',
     '</instrucoes_do_utilizador>',
+    ...(modo === 'assist'
+      ? [
+          '',
+          '## Modo Assist (voz)',
+          'Este pedido chegou pelo Assist do Home Assistant (voz ou janela de conversa do HA) e a resposta pode ser lida em voz alta.',
+          'Responde em português de Portugal com uma ou duas frases curtas, em texto simples: sem markdown, listas, tabelas, emojis ou símbolos. Escreve as unidades por extenso (por exemplo, 22 graus, 3 quilowatts).',
+          'Sê rápido: vai direto à ferramenta certa (se não souberes o entity_id, procura-o com ha_search) e não descrevas os passos.',
+          'Aqui podes controlar dispositivos: ligar, desligar, ajustar, correr scripts e ativar cenas. Alterar configuração (automatizações, scripts, painéis, auxiliares), abrir fechaduras ou desarmar alarmes não é permitido pelo Assist: nesses casos diz ao utilizador para usar a app Claude Chat, onde pode confirmar.',
+        ]
+      : []),
   ].join('\n');
 }
 
@@ -98,6 +109,7 @@ export class ChatManager {
   constructor({ broadcast }) {
     this.broadcast = broadcast; // (msg, convId|null) => void
     this.runs = new Map(); // convId -> estado do pedido em curso
+    this.assistIndex = new Map(); // conversation_id do HA -> id da conversa da app
   }
 
   isRunning(id) {
@@ -165,6 +177,49 @@ export class ChatManager {
     return conv.id;
   }
 
+  /**
+   * Pedido vindo do Assist do HA (integração "Claude Chat"). Espera pela resposta
+   * e devolve só o texto final, para ser dito em voz alta.
+   */
+  async assist(haConvId, text) {
+    const opts = loadOptions();
+    const clean = String(text || '').trim();
+    if (!clean) return { resposta: 'Não percebi o pedido.', conv: null };
+    let conv = null;
+    const known = haConvId ? this.assistIndex.get(haConvId) : null;
+    if (known) conv = this.getConv(known);
+    if (!conv) {
+      conv = newConv(opts.modelo_assist);
+      conv.title = `Assist: ${clean.replace(/\s+/g, ' ').slice(0, 52)}`;
+      conv.origem = 'assist';
+      if (haConvId) this.assistIndex.set(haConvId, conv.id);
+    }
+    if (this.isRunning(conv.id)) return { resposta: 'Ainda estou a tratar do pedido anterior.', conv: conv.id };
+    this.addItem(conv, { type: 'user', text: clean, origem: 'assist' });
+    saveConv(conv);
+    this.broadcast({ t: 'lista_alterada' }, null);
+    const start = conv.items.length;
+    const timer = setTimeout(() => this.stop(conv.id), ASSIST_TIMEOUT_MS);
+    let timedOut = false;
+    const t0 = Date.now();
+    try {
+      await this.run(conv, clean, opts, 'assist');
+    } finally {
+      clearTimeout(timer);
+      timedOut = Date.now() - t0 >= ASSIST_TIMEOUT_MS - 50;
+    }
+    const novos = conv.items.slice(start);
+    const textos = novos.filter((i) => i.type === 'texto' && i.text && i.text.trim());
+    const erro = novos.filter((i) => i.type === 'erro').pop();
+    let resposta;
+    if (textos.length) resposta = textos[textos.length - 1].text.trim();
+    else if (timedOut) resposta = 'Demorei demasiado a responder. Tenta outra vez.';
+    else if (erro) resposta = erro.text;
+    else resposta = 'Feito.';
+    log(`Assist (${Math.round((Date.now() - t0) / 100) / 10}s):`, clean.slice(0, 80), '→', resposta.slice(0, 80));
+    return { resposta, conv: conv.id };
+  }
+
   stop(id) {
     const run = this.runs.get(id);
     if (!run) return;
@@ -186,6 +241,14 @@ export class ChatManager {
     if (c === 'auto') return { behavior: 'allow', updatedInput: input };
     if (c === 'deny') return { behavior: 'deny', message: 'Esta ferramenta não está disponível nesta app.' };
     if (!opts.confirmar_alteracoes || run.allowAll) return { behavior: 'allow', updatedInput: input };
+    if (run.modo === 'assist') {
+      // Sem ninguém para carregar em "Permitir": só controlo de dispositivos.
+      if (assistPermite(toolName, input)) return { behavior: 'allow', updatedInput: input };
+      return {
+        behavior: 'deny',
+        message: 'Pelo Assist só podes controlar dispositivos. Para esta ação o utilizador tem de usar a app Claude Chat, onde pode confirmar.',
+      };
+    }
 
     const toolId = o?.toolUseID || uid();
     let item = this.findItem(conv, toolId);
@@ -213,9 +276,9 @@ export class ChatManager {
       : { behavior: 'deny', message: 'O utilizador recusou esta ação.' };
   }
 
-  async run(conv, text, opts) {
+  async run(conv, text, opts, modo = 'app') {
     const abort = new AbortController();
-    const run = { conv, abort, approvals: new Map(), allowAll: false, stopped: false, blocks: new Map(), msgId: null, q: null, warned: false };
+    const run = { conv, abort, modo, approvals: new Map(), allowAll: false, stopped: false, blocks: new Map(), msgId: null, q: null, warned: false };
     this.runs.set(conv.id, run);
     this.broadcast({ t: 'a_correr', conv: conv.id, running: true }, conv.id);
     this.broadcast({ t: 'lista_alterada' }, null);
@@ -243,7 +306,7 @@ export class ChatManager {
           model: conv.model || opts.modelo,
           cwd: CONFIG_DIR,
           resume: conv.sessionId || undefined,
-          systemPrompt: buildSystemPrompt(opts),
+          systemPrompt: buildSystemPrompt(opts, modo),
           tools: ['Read', 'Edit', 'Write', 'Glob', 'Grep', 'WebSearch', 'WebFetch', 'ToolSearch'],
           mcpServers,
           settingSources: [],

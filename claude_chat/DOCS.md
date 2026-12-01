@@ -16,6 +16,7 @@ do servidor **ha-mcp**, e as alterações pedem a tua confirmação.
 |---|---|
 | `mcp_url` | Endereço do ha-mcp, por exemplo `http://172.30.32.1:9583/private_xxxx`. |
 | `modelo` | Modelo das conversas novas: `opus`, `sonnet` ou `haiku`. Podes mudar em cada conversa. |
+| `modelo_assist` | Modelo usado pelo Assist do HA (voz). O `haiku` é o mais rápido. |
 | `confirmar_alteracoes` | Se ligado, o Claude pede autorização antes de mudar alguma coisa na casa. |
 | `anthropic_api_key` | Opcional. Usa uma chave de API em vez da tua subscrição (pago à parte). |
 | `token_claude` | Opcional. Token criado com `claude setup-token`, em vez de iniciar sessão na app. |
@@ -40,6 +41,18 @@ um cartão com **Permitir**, **Recusar** ou **Permitir tudo neste pedido**.
 
 Se a ha-mcp estiver em **Read Only Mode**, o Claude só consegue consultar. Para permitir
 alterações, desliga essa opção na app ha-mcp.
+
+## Usar com o Assist do HA (voz)
+
+1. No Marketplace (HACS), adiciona este repositório como repositório personalizado do tipo
+   **Integração** e instala **Claude Chat**. Reinicia o Home Assistant.
+2. Em **Definições → Dispositivos e serviços → Adicionar integração**, escolhe **Claude Chat**
+   e preenche o URL e o token que aparecem na app em **Definições → Ligação**.
+3. Em **Definições → Assistentes de voz**, escolhe **Claude Chat** como agente de conversa.
+
+Pelo Assist o Claude só controla dispositivos (ligar, desligar, ajustar, correr scripts e
+ativar cenas). Mudar configuração, abrir fechaduras ou desarmar alarmes fica para a app, onde
+confirmas. As conversas do Assist aparecem no histórico da app.
 
 ## Notas
 

@@ -7,6 +7,9 @@ configuration:
   modelo:
     name: Modelo por omissão
     description: Modelo usado nas conversas novas. Podes mudar em cada conversa.
+  modelo_assist:
+    name: Modelo do Assist
+    description: Modelo usado quando falas com o Claude pelo Assist do HA (voz). O Haiku é o mais rápido.
   confirmar_alteracoes:
     name: Confirmar alterações
     description: Pede a tua confirmação antes de o Claude alterar alguma coisa no Home Assistant.

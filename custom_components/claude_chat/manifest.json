@@ -1,0 +1,14 @@
+{
+  "domain": "claude_chat",
+  "name": "Claude Chat",
+  "codeowners": ["@candidotsa"],
+  "config_flow": true,
+  "dependencies": ["conversation"],
+  "after_dependencies": ["assist_pipeline"],
+  "documentation": "https://github.com/candidotsa/ha-claude-chat",
+  "integration_type": "service",
+  "iot_class": "local_polling",
+  "issue_tracker": "https://github.com/candidotsa/ha-claude-chat/issues",
+  "requirements": [],
+  "version": "0.2.0"
+}

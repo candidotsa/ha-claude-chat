@@ -53,6 +53,57 @@ export function classify(toolName, input = {}) {
   return 'deny';
 }
 
+// ---------------- Assist (voz): sem cartão de confirmação ----------------
+// Pelo Assist só se controla dispositivos. Mudar configuração, abrir fechaduras,
+// desarmar alarmes ou mexer no sistema fica para a app, onde há confirmação.
+const ASSIST_DENY_DOMAINS = new Set([
+  'homeassistant', 'hassio', 'backup', 'recorder', 'logger', 'system_log', 'shell_command',
+  'python_script', 'pyscript', 'hacs', 'update', 'zha', 'mqtt', 'esphome', 'notify_events',
+]);
+const ASSIST_DENY_ACTION_RE = /unlock|open|disarm/i;
+const ASSIST_SECURITY_DOMAINS = new Set(['lock', 'alarm_control_panel']);
+
+function domainOf(entityId) {
+  return String(entityId || '').split('.')[0];
+}
+
+// Ações genéricas do domínio homeassistant que só ligam/desligam entidades.
+const ASSIST_HA_GENERIC = new Set(['turn_on', 'turn_off', 'toggle', 'update_entity']);
+
+function serviceAllowed(domain, service) {
+  if (domain === 'homeassistant' && ASSIST_HA_GENERIC.has(service)) return true;
+  if (!domain || ASSIST_DENY_DOMAINS.has(domain)) return false;
+  if (ASSIST_SECURITY_DOMAINS.has(domain) && ASSIST_DENY_ACTION_RE.test(service || '')) return false;
+  return true;
+}
+
+/** No modo Assist: true se a ferramenta de escrita pode correr sem confirmação. */
+export function assistPermite(toolName, input = {}) {
+  if (!toolName.startsWith(MCP_PREFIX)) return false;
+  const t = toolName.slice(MCP_PREFIX.length);
+  const semConfig = !input.config && !input.python_transform && !input.take_control_of_blueprint;
+  switch (t) {
+    case 'ha_call_service':
+      if (input.ws_command) return false;
+      return serviceAllowed(input.domain, input.service);
+    case 'ha_bulk_control': {
+      if (input.selector) return serviceAllowed(input.selector.domain, input.action);
+      const ops = Array.isArray(input.operations) ? input.operations : [];
+      return ops.length > 0 && ops.every((o) => serviceAllowed(domainOf(o.entity_id), o.action));
+    }
+    case 'ha_config_set_script':
+      return semConfig && Boolean(input.run);
+    case 'ha_config_set_scene':
+      return semConfig && input.activate === true;
+    case 'ha_config_set_automation':
+      return semConfig && (input.enabled !== undefined || input.run_actions !== undefined);
+    case 'ha_set_todo_item':
+      return true;
+    default:
+      return false;
+  }
+}
+
 const NOMES = {
   ha_call_service: 'Executar uma ação no Home Assistant',
   ha_bulk_control: 'Controlar vários dispositivos',

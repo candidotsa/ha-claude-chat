@@ -1,0 +1,21 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Claude Chat",
+        "description": "Connect Assist to the Claude Chat app. The URL and token are in the app, under Settings → Connection.",
+        "data": {
+          "url": "App URL",
+          "token": "Token"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Could not reach the Claude Chat app. Check it is running and the URL is right.",
+      "invalid_auth": "Invalid token."
+    },
+    "abort": {
+      "already_configured": "Claude Chat is already configured."
+    }
+  }
+}
