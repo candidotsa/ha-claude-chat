@@ -34,7 +34,7 @@ export function loadOptions() {
   try {
     opts = JSON.parse(fs.readFileSync(path.join(DATA_DIR, 'options.json'), 'utf8'));
   } catch {
-    // Fora do HA (modo de desenvolvimento) não há options.json.
+    // Outside HA (development mode) there is no options.json.
   }
   const merged = { ...DEFAULTS, ...opts };
   if (process.env.MCP_URL && !merged.mcp_url) merged.mcp_url = process.env.MCP_URL;

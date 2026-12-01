@@ -11,7 +11,7 @@ export function uid() {
 }
 
 function file(id) {
-  if (!ID_RE.test(id)) throw new Error('id de conversa inválido');
+  if (!ID_RE.test(id)) throw new Error('invalid conversation id');
   return path.join(CONV_DIR, `${id}.json`);
 }
 

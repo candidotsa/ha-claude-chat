@@ -81,7 +81,7 @@ export function loginStart() {
     state.done = true;
     state.code = code;
     state.ok = code === 0;
-    log('login terminou com código', code);
+    log('sign-in process ended with code', code);
   });
   proc.on('error', (e) => {
     state.done = true;

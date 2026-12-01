@@ -86,7 +86,7 @@ function serveFile(res, file) {
   fs.readFile(file, (err, data) => {
     if (err) {
       res.writeHead(404);
-      res.end('não encontrado');
+      res.end('not found');
       return;
     }
     res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-cache' });
@@ -125,7 +125,7 @@ async function api(req, res, p, url) {
     const id = mm[1];
     if (m === 'GET') {
       const s = chat.snapshot(id);
-      return s ? json(res, 200, s) : json(res, 404, { erro: 'conversa não encontrada' });
+      return s ? json(res, 200, s) : json(res, 404, { erro: 'conversation not found' });
     }
     if (m === 'DELETE') {
       chat.stop(id);
@@ -136,7 +136,7 @@ async function api(req, res, p, url) {
     if (m === 'PATCH') {
       const body = await readBody(req);
       const conv = chat.getConv(id);
-      if (!conv) return json(res, 404, { erro: 'conversa não encontrada' });
+      if (!conv) return json(res, 404, { erro: 'conversation not found' });
       if (typeof body.titulo === 'string' && body.titulo.trim()) conv.title = body.titulo.trim().slice(0, 80);
       if (typeof body.modelo === 'string' && MODELOS.includes(body.modelo)) conv.model = body.modelo;
       if (!chat.isRunning(id)) saveConv(conv);
@@ -163,7 +163,7 @@ async function api(req, res, p, url) {
     }
     if (m === 'PUT') {
       const body = await readBody(req);
-      if (typeof body.texto !== 'string') return json(res, 400, { erro: 'falta o texto' });
+      if (typeof body.texto !== 'string') return json(res, 400, { erro: 'missing text' });
       writeInstructions(body.texto);
       return json(res, 200, { ok: true });
     }
@@ -182,7 +182,7 @@ async function api(req, res, p, url) {
     return json(res, 200, r);
   }
 
-  return json(res, 404, { erro: 'não encontrado' });
+  return json(res, 404, { erro: 'not found' });
 }
 
 const ASSIST_PATHS = new Set(['api/assist', 'api/assist/ping']);
@@ -194,7 +194,7 @@ const server = http.createServer(async (req, res) => {
   const ok = ASSIST_PATHS.has(p) ? checkAssistToken(req.headers.authorization) : allowed(req);
   if (!ok) {
     res.writeHead(ASSIST_PATHS.has(p) ? 401 : 403, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify({ erro: ASSIST_PATHS.has(p) ? 'token inválido' : 'acesso só através do Home Assistant' }));
+    res.end(JSON.stringify({ erro: ASSIST_PATHS.has(p) ? 'invalid token' : 'access only through Home Assistant' }));
     return;
   }
   try {
@@ -212,7 +212,7 @@ const server = http.createServer(async (req, res) => {
     }
     return serveFile(res, file);
   } catch (e) {
-    log('erro HTTP:', e.message);
+    log('HTTP error:', e.message);
     return json(res, 500, { erro: e.message });
   }
 });
@@ -294,16 +294,16 @@ setInterval(() => {
 
 server.listen(PORT, () => {
   const opts = loadOptions();
-  log(`Claude Chat ${VERSION} a ouvir na porta ${PORT}${DEV ? ' (modo de desenvolvimento)' : ''}`);
-  log(`modelo por omissão: ${opts.modelo}; modelo do Assist: ${opts.modelo_assist}; confirmar alterações: ${opts.confirmar_alteracoes}`);
-  if (!opts.mcp_url) log('AVISO: falta o URL do servidor ha-mcp nas opções da app.');
+  log(`Claude Chat ${VERSION} listening on port ${PORT}${DEV ? ' (development mode)' : ''}`);
+  log(`default model: ${opts.modelo}; Assist model: ${opts.modelo_assist}; language: ${opts.idioma}; confirm changes: ${opts.confirmar_alteracoes}`);
+  if (!opts.mcp_url) log('WARNING: the ha-mcp server URL (mcp_url) is missing in the app options.');
   else refreshToolAnnotations(opts.mcp_url).catch(() => {});
-  cachedAuth(true).then((a) => log('conta Claude:', a.loggedIn ? `sessão iniciada (${a.method})` : a.viaOpcao || 'sem sessão iniciada'));
+  cachedAuth(true).then((a) => log('Claude account:', a.loggedIn ? `signed in (${a.method})` : a.viaOpcao || 'not signed in'));
 });
 
 for (const sig of ['SIGTERM', 'SIGINT']) {
   process.on(sig, () => {
-    log('a terminar…');
+    log('stopping…');
     for (const id of chat.runningIds()) chat.stop(id);
     setTimeout(() => process.exit(0), 1500);
   });

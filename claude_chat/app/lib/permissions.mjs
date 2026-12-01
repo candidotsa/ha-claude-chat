@@ -9,13 +9,13 @@ const MCP_PREFIX = `mcp__${MCP_NAME}__`;
 // Anotações (readOnlyHint, title) lidas do servidor MCP com tools/list.
 const annotations = new Map();
 let lastRefresh = 0;
-let lastStatus = { ok: false, tools: 0, readOnlyMode: null, error: 'ainda não verificado' };
+let lastStatus = { ok: false, tools: 0, readOnlyMode: null, error: 'not checked yet' };
 
 export function mcpStatus() {
   return { ...lastStatus };
 }
 
-// Ferramentas sem efeitos (usadas se o servidor não indicar readOnlyHint).
+// Tools without side effects (used when the server gives no readOnlyHint).
 const READ_PREFIXES = [
   'ha_get_', 'ha_search', 'ha_list_', 'ha_eval_template', 'ha_config_get_',
   'ha_config_list_', 'ha_get_skill_guide',
@@ -24,8 +24,8 @@ const READ_PREFIXES = [
 const READ_ACTION_RE = /^(list|get|status|info|check|search|read|history|logs?|describe|preview|show|validate)(_|$)/i;
 
 const BUILTIN_AUTO = new Set(['WebSearch', 'WebFetch', 'TodoWrite', 'ToolSearch']);
-// Ficheiros: só dentro da pasta da app (/config). Fora dela (ex.: /data, onde está a
-// sessão da conta Claude) é sempre recusado.
+// Files: only inside the app folder (/config). Anything outside it (e.g. /data,
+// where the Claude account session lives) is always refused.
 const BUILTIN_FILES = new Set(['Read', 'Glob', 'Grep', 'Edit', 'Write', 'MultiEdit']);
 
 function insideConfig(p) {
@@ -170,7 +170,7 @@ async function rpc(url, session, body) {
 
 export async function refreshToolAnnotations(url, { force = false } = {}) {
   if (!url) {
-    lastStatus = { ok: false, tools: 0, readOnlyMode: null, error: 'URL do MCP não configurado' };
+    lastStatus = { ok: false, tools: 0, readOnlyMode: null, error: 'MCP URL not configured' };
     return lastStatus;
   }
   if (!force && Date.now() - lastRefresh < 10 * 60 * 1000 && lastStatus.ok) return lastStatus;
@@ -198,7 +198,7 @@ export async function refreshToolAnnotations(url, { force = false } = {}) {
       ok: annotations.size > 0,
       tools: annotations.size,
       readOnlyMode: /Read Only Mode/i.test(instructions) && /running in Read Only Mode/i.test(instructions),
-      error: annotations.size ? null : 'o servidor não devolveu ferramentas',
+      error: annotations.size ? null : 'the server returned no tools',
     };
   } catch (e) {
     lastStatus = { ok: false, tools: 0, readOnlyMode: null, error: String(e.message || e) };
