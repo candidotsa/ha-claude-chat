@@ -1,17 +1,26 @@
-# Alterações
+# Changelog
+
+## 0.3.0
+
+- Interface in English and Portuguese, chosen automatically from Home Assistant (or the
+  browser); new `idioma` option to force a language.
+- Claude answers in your Home Assistant language (any language, not only Portuguese).
+- The instructions file starts from a template in your language.
+- Assist answers are cleaned of Markdown before being spoken.
+- Documentation in English, MIT licence, automatic image builds and releases on GitHub.
 
 ## 0.2.0
 
-- O Assist do Home Assistant (janela de conversa e voz) pode responder através da app, com a
-  integração **Claude Chat** (pasta `custom_components/claude_chat` deste repositório).
-- Modo Assist: respostas curtas próprias para voz e modelo próprio (`modelo_assist`, Haiku por omissão).
-- Pelo Assist o Claude só controla dispositivos (ligar, desligar, ajustar, scripts e cenas).
-  Alterar configuração, abrir fechaduras ou desarmar alarmes fica para a app, com confirmação.
-- As conversas do Assist aparecem no histórico da app com o prefixo "Assist:".
+- Home Assistant Assist (conversation dialog and voice) can answer through the app, with the
+  **Claude Chat** integration (`custom_components/claude_chat` in this repository).
+- Assist mode: short, voice-friendly answers and its own model (`modelo_assist`, Haiku by default).
+- Through Assist, Claude only controls devices (turn on/off, adjust, scripts and scenes).
+  Changing configuration, unlocking locks or disarming alarms stays in the app, with confirmation.
+- Assist conversations show up in the app history with the "Assist:" prefix.
 
 ## 0.1.0
 
-- Primeira versão (beta): chat com o Claude na barra lateral do Home Assistant.
-- Acesso à casa através do ha-mcp, com confirmação das alterações.
-- Início de sessão com a conta Claude dentro da app; alternativa com chave de API ou token.
-- Histórico de conversas, escolha de modelo por conversa e ficheiro de instruções/memória editável.
+- First (beta) release: chat with Claude in the Home Assistant sidebar.
+- Access to the home through ha-mcp, with confirmation of changes.
+- Sign-in with a Claude account inside the app; API key or token as alternatives.
+- Conversation history, model choice per conversation and an editable instructions/memory file.

@@ -1,4 +1,4 @@
-// Guarda as conversas em /data/conversas/<id>.json.
+// Stores conversations in /data/conversas/<id>.json.
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
@@ -15,9 +15,9 @@ function file(id) {
   return path.join(CONV_DIR, `${id}.json`);
 }
 
-export function newConv(model) {
+export function newConv(model, lang = 'en') {
   const now = Date.now();
-  return { id: uid(), title: 'Nova conversa', created: now, updated: now, model, sessionId: null, items: [] };
+  return { id: uid(), title: '', created: now, updated: now, model, lang, sessionId: null, items: [] };
 }
 
 export function loadConv(id) {

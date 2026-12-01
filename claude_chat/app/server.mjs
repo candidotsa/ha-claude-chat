@@ -1,14 +1,15 @@
-// Claude Chat para Home Assistant — servidor (ingress na porta 8099).
-// Criado por IA (Claude) para o projeto ha-claude-chat.
+// Claude Chat for Home Assistant — server (ingress on port 8099).
+// Created by AI (Claude) for the ha-claude-chat project.
 import http from 'node:http';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
-import { DEV, INSTR_FILE, MODELOS, PORT, VERSION, checkAssistToken, ensureDirs, getAssistToken, loadOptions, log } from './lib/config.mjs';
+import { DEV, IDIOMAS, INSTR_FILE, MODELOS, PORT, VERSION, checkAssistToken, ensureDirs, getAssistToken, loadOptions, log } from './lib/config.mjs';
+import { resolveLang } from './lib/i18n.mjs';
 import { deleteConv, listConvs, saveConv } from './lib/store.mjs';
-import { ChatManager, readInstructions, writeInstructions } from './lib/agent.mjs';
+import { ChatManager, ensureInstructions, readInstructions, writeInstructions } from './lib/agent.mjs';
 import { mcpStatus, refreshToolAnnotations } from './lib/permissions.mjs';
 import { authStatus, loginCode, loginStart, logout } from './lib/auth.mjs';
 
@@ -24,14 +25,6 @@ const INGRESS_IP = '172.30.32.2';
 
 ensureDirs();
 getAssistToken();
-if (!fs.existsSync(INSTR_FILE)) {
-  try {
-    fs.copyFileSync(path.join(ROOT, 'defaults/CLAUDE.md'), INSTR_FILE);
-    log('criado', INSTR_FILE);
-  } catch (e) {
-    log('não consegui criar o ficheiro de instruções:', e.message);
-  }
-}
 
 // ---------------- WebSocket / difusão ----------------
 const clients = new Set();
@@ -101,12 +94,12 @@ function serveFile(res, file) {
   });
 }
 
-async function api(req, res, p) {
+async function api(req, res, p, url) {
   const opts = loadOptions();
   const m = req.method;
 
   if (p === 'api/estado' && m === 'GET') {
-    const force = req.url.includes('forcar=1');
+    const force = url.searchParams.get('forcar') === '1';
     if (opts.mcp_url && (force || !mcpStatus().ok)) await refreshToolAnnotations(opts.mcp_url, { force });
     return json(res, 200, {
       versao: VERSION,
@@ -114,6 +107,8 @@ async function api(req, res, p) {
       mcp: { configurado: Boolean(opts.mcp_url), ...mcpStatus() },
       modelo: opts.modelo,
       modelo_assist: opts.modelo_assist,
+      idioma: opts.idioma,
+      idiomas: IDIOMAS,
       modelos: MODELOS,
       confirmar: opts.confirmar_alteracoes,
       a_correr: chat.runningIds(),
@@ -154,7 +149,7 @@ async function api(req, res, p) {
   if (p === 'api/assist/ping' && m === 'GET') return json(res, 200, { ok: true, versao: VERSION });
   if (p === 'api/assist' && m === 'POST') {
     const body = await readBody(req);
-    const r = await chat.assist(typeof body.conversa === 'string' ? body.conversa : null, body.texto);
+    const r = await chat.assist(typeof body.conversa === 'string' ? body.conversa : null, body.texto, body.idioma);
     return json(res, 200, { resposta: r.resposta, conversa: body.conversa || null, conversa_app: r.conv });
   }
   if (p === 'api/assist/token' && m === 'GET') {
@@ -162,7 +157,10 @@ async function api(req, res, p) {
   }
 
   if (p === 'api/instrucoes') {
-    if (m === 'GET') return json(res, 200, { texto: readInstructions(), caminho: INSTR_FILE });
+    if (m === 'GET') {
+      ensureInstructions(resolveLang(opts.idioma, url.searchParams.get('lang')));
+      return json(res, 200, { texto: readInstructions(), caminho: INSTR_FILE });
+    }
     if (m === 'PUT') {
       const body = await readBody(req);
       if (typeof body.texto !== 'string') return json(res, 400, { erro: 'falta o texto' });
@@ -200,7 +198,7 @@ const server = http.createServer(async (req, res) => {
     return;
   }
   try {
-    if (p.startsWith('api/')) return await api(req, res, p);
+    if (p.startsWith('api/')) return await api(req, res, p, url);
     if (p.startsWith('vendor/')) {
       const f = VENDOR[p.slice(7)];
       if (f) return serveFile(res, f);
@@ -254,7 +252,7 @@ wss.on('connection', (ws) => {
           break;
         }
         case 'enviar': {
-          const id = await chat.send(msg.conv || null, msg.texto, msg.modelo);
+          const id = await chat.send(msg.conv || null, msg.texto, msg.modelo, msg.lang);
           ws.viewing = id;
           send(ws, { t: 'enviado', ref: msg.ref, conv: id });
           if (!msg.conv) send(ws, { t: 'conversa', conv: chat.snapshot(id) });

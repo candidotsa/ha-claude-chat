@@ -10,6 +10,10 @@ configuration:
   modelo_assist:
     name: Assist model
     description: Model used when you talk to Claude through HA Assist (voice). Haiku is the fastest.
+  idioma:
+    name: Language
+    description: >-
+      Language of the interface and answers. "auto" follows Home Assistant (or the browser); Claude also answers in other languages if you write to it in them.
   confirmar_alteracoes:
     name: Confirm changes
     description: Ask for your confirmation before Claude changes anything in Home Assistant.

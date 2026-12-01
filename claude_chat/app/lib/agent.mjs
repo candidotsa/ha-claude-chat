@@ -1,9 +1,15 @@
-// O "motor" do chat: corre cada pedido com o Claude Agent SDK, transmite a
-// resposta para a interface e trata das confirmações de alterações.
+// Chat engine: runs each request with the Claude Agent SDK, streams the answer to
+// the interface and handles confirmations of changes.
+// Created by AI (Claude) for the ha-claude-chat project.
 import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { CONFIG_DIR, INSTR_FILE, VERSION, loadOptions, log } from './config.mjs';
 import { newConv, loadConv, saveConv, uid } from './store.mjs';
 import { MCP_NAME, assistPermite, classify, describeTool, mcpStatus, refreshToolAnnotations } from './permissions.mjs';
+import { answerLanguage, resolveLang, t, uiLang } from './i18n.mjs';
+
+const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 
 let queryImpl = null;
 async function getQuery() {
@@ -17,6 +23,21 @@ async function getQuery() {
 const APPROVAL_TIMEOUT_MS = 15 * 60 * 1000;
 const RESULT_MAX = 6000;
 const ASSIST_TIMEOUT_MS = 100 * 1000;
+
+// ---------------- instructions / memory file ----------------
+
+/** Creates CLAUDE.md from the template in the user's language, if it does not exist yet. */
+export function ensureInstructions(lang) {
+  if (fs.existsSync(INSTR_FILE)) return;
+  const name = uiLang(lang) === 'pt' ? 'CLAUDE.pt.md' : 'CLAUDE.en.md';
+  try {
+    fs.mkdirSync(CONFIG_DIR, { recursive: true });
+    fs.copyFileSync(path.join(ROOT, 'defaults', name), INSTR_FILE);
+    log('created', INSTR_FILE, `(${name})`);
+  } catch (e) {
+    log('could not create the instructions file:', e.message);
+  }
+}
 
 export function readInstructions() {
   try {
@@ -33,83 +54,114 @@ export function writeInstructions(text) {
   fs.renameSync(tmp, INSTR_FILE);
 }
 
-function buildSystemPrompt(opts, modo = 'app') {
-  const tz = process.env.TZ || 'Europe/Lisbon';
+// ---------------- system prompt ----------------
+
+function buildSystemPrompt(opts, modo, lang) {
+  const tz = process.env.TZ || 'UTC';
   let now;
   try {
-    now = new Date().toLocaleString('pt-PT', { timeZone: tz, dateStyle: 'full', timeStyle: 'short' });
+    now = new Date().toLocaleString('en-GB', { timeZone: tz, dateStyle: 'full', timeStyle: 'short' });
   } catch {
     now = new Date().toISOString();
   }
   const st = mcpStatus();
   const ha = opts.mcp_url
     ? [
-        'Tens acesso ao Home Assistant através das ferramentas mcp__ha__* (servidor ha-mcp). Usa-as para consultar estados, histórico, automatizações, scripts e painéis, e para fazer alterações quando o utilizador pedir.',
-        'Antes de criar ou alterar configuração, segue as boas práticas que o servidor indica (ha_get_skill_guide).',
+        'You have access to Home Assistant through the mcp__ha__* tools (ha-mcp server). Use them to look up states, history, automations, scripts and dashboards, and to make changes when the user asks.',
+        'Before creating or changing configuration, follow the best practices the server points to (ha_get_skill_guide).',
         st.readOnlyMode
-          ? 'Atenção: o servidor ha-mcp está em modo só de leitura (Read Only Mode). Não consegues fazer alterações; se o utilizador pedir uma, explica que tem de desligar o "Read Only Mode" na app ha-mcp.'
+          ? 'Note: the ha-mcp server is in Read Only Mode. You cannot make changes; if the user asks for one, explain that they must turn off "Read Only Mode" in the ha-mcp app.'
           : '',
       ]
-    : ['O acesso ao Home Assistant não está configurado (falta o URL do servidor ha-mcp nas opções da app). Se o utilizador pedir algo da casa, explica isso.'];
+    : ['Access to Home Assistant is not configured (the ha-mcp server URL is missing in the app options). If the user asks about their home, explain this.'];
   const instr = readInstructions().trim();
-  return [
-    'És o Claude, um assistente criado pela Anthropic, a correr como app ("Claude Chat") dentro do Home Assistant do utilizador.',
-    'Responde sempre em português de Portugal, de forma clara e direta. Podes usar markdown (listas, negrito, tabelas e blocos de código).',
-    `Data e hora atuais: ${now} (${tz}).`,
+  const lines = [
+    'You are Claude, an AI assistant made by Anthropic, running as an app ("Claude Chat") inside the user\'s Home Assistant.',
+    `Always answer in ${answerLanguage(lang)}, unless the user writes to you in another language. Be clear and direct. You may use Markdown (lists, bold, tables, code blocks).`,
+    `Current date and time: ${now} (${tz}).`,
     '',
     '## Home Assistant',
     ...ha.filter(Boolean),
-    'Não inventes estados nem valores: consulta-os. Antes de alterações grandes ou difíceis de desfazer, diz o que vais fazer.',
-    'Algumas ações pedem confirmação ao utilizador na interface. Se uma ação for recusada, não insistas: pergunta como prefere avançar.',
+    'Never make up states or values: look them up. Before large or hard-to-undo changes, say what you are going to do.',
+    'Some actions ask the user for confirmation in the interface. If an action is declined, do not insist: ask how they want to proceed.',
     '',
-    '## Instruções permanentes e memória',
-    `O ficheiro ${INSTR_FILE} guarda as instruções e a memória que o utilizador quer que tenhas sempre. O conteúdo atual está abaixo.`,
-    'Quando o utilizador pedir para memorizar, corrigir ou esquecer alguma coisa, atualiza esse ficheiro (lê-o com Read e altera-o com Edit), mantendo-o organizado e curto. Nunca guardes lá palavras-passe, tokens ou outros segredos.',
-    'Não tens acesso ao claude.ai, aos projetos de lá nem a conversas feitas fora desta app.',
+    '## Standing instructions and memory',
+    `The file ${INSTR_FILE} holds the instructions and memory the user wants you to always have. Its current content is below.`,
+    'When the user asks you to remember, correct or forget something, update that file (read it with Read, then change it with Edit), keeping it organised and short. Never store passwords, tokens or other secrets there.',
+    'You have no access to claude.ai, its projects, or conversations held outside this app.',
     '',
-    '<instrucoes_do_utilizador>',
-    instr || '(ainda vazio)',
-    '</instrucoes_do_utilizador>',
-    ...(modo === 'assist'
-      ? [
-          '',
-          '## Modo Assist (voz)',
-          'Este pedido chegou pelo Assist do Home Assistant (voz ou janela de conversa do HA) e a resposta pode ser lida em voz alta.',
-          'Responde em português de Portugal com uma ou duas frases curtas, em texto simples: sem markdown, listas, tabelas, emojis ou símbolos. Escreve as unidades por extenso (por exemplo, 22 graus, 3 quilowatts).',
-          'Sê rápido: vai direto à ferramenta certa (se não souberes o entity_id, procura-o com ha_search) e não descrevas os passos.',
-          'Aqui podes controlar dispositivos: ligar, desligar, ajustar, correr scripts e ativar cenas. Alterar configuração (automatizações, scripts, painéis, auxiliares), abrir fechaduras ou desarmar alarmes não é permitido pelo Assist: nesses casos diz ao utilizador para usar a app Claude Chat, onde pode confirmar.',
-        ]
-      : []),
-  ].join('\n');
+    '<user_instructions>',
+    instr || '(empty)',
+    '</user_instructions>',
+  ];
+  if (modo === 'assist') {
+    lines.push(
+      '',
+      '## Assist mode (voice)',
+      'This request came through Home Assistant Assist (voice or the HA conversation dialog) and your answer may be read aloud.',
+      'Answer in one or two short sentences of plain text: no Markdown, lists, tables, emoji or symbols. Write units out in full words in the answer language (for example "22 degrees", "3 kilowatts").',
+      'Be quick: go straight to the right tool (if you do not know the entity_id, find it with ha_search) and do not describe your steps.',
+    );
+    if (opts.confirmar_alteracoes) {
+      lines.push('Here you may control devices: turn on/off, adjust, run scripts and activate scenes. Changing configuration (automations, scripts, dashboards, helpers), unlocking locks or disarming alarms is not allowed through Assist: in those cases tell the user to use the Claude Chat app, where they can confirm.');
+    }
+  }
+  return lines.join('\n');
 }
 
-function friendlyError(code, text = '') {
-  const t = `${code || ''} ${text || ''}`;
-  if (/authentication|not logged in|invalid api key|401|oauth|log ?in/i.test(t)) {
-    return 'Erro de autenticação na conta Claude. Se ainda não iniciaste sessão (ou se a sessão expirou), abre as Definições (⚙) → Conta. Também pode ser uma falha de rede temporária.';
-  }
-  if (/rate_limit|rate limit|usage limit|429/i.test(t)) return 'Atingiste o limite de utilização da tua conta Claude. Tenta mais tarde.';
-  if (/billing|credit/i.test(t)) return 'Há um problema de faturação ou créditos na conta Claude.';
-  if (/overloaded|529/i.test(t)) return 'O serviço da Anthropic está sobrecarregado. Tenta daqui a pouco.';
-  if (/model_not_found/i.test(t)) return 'Esse modelo não está disponível na tua conta. Escolhe outro.';
-  return `Ocorreu um erro: ${text || code || 'desconhecido'}`;
+// ---------------- helpers ----------------
+
+function friendlyError(lang, code, text = '') {
+  const s = `${code || ''} ${text || ''}`;
+  if (/authentication|not logged in|invalid api key|401|oauth|log ?in/i.test(s)) return t(lang, 'err_auth');
+  if (/rate_limit|rate limit|usage limit|429/i.test(s)) return t(lang, 'err_rate');
+  if (/billing|credit/i.test(s)) return t(lang, 'err_billing');
+  if (/overloaded|529/i.test(s)) return t(lang, 'err_overloaded');
+  if (/model_not_found/i.test(s)) return t(lang, 'err_model');
+  return t(lang, 'err_generic', { x: text || code || '?' });
 }
 
 function toolResultText(content) {
   if (typeof content === 'string') return content;
   if (Array.isArray(content)) {
     return content
-      .map((c) => (c.type === 'text' ? c.text : c.type === 'image' ? '[imagem]' : `[${c.type}]`))
+      .map((c) => (c.type === 'text' ? c.text : c.type === 'image' ? '[image]' : `[${c.type}]`))
       .join('\n');
   }
   return content == null ? '' : JSON.stringify(content);
 }
 
+/** Turns a Markdown answer into plain text that reads well aloud. */
+export function forSpeech(text) {
+  const cleaned = String(text || '')
+    .replace(/```[\s\S]*?```/g, ' ')
+    .replace(/`([^`]*)`/g, '$1')
+    .replace(/!\[[^\]]*\]\([^)]*\)/g, '')
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+    .replace(/(\*\*|__)(.*?)\1/g, '$2')
+    .replace(/(^|[\s(])[*_]([^*_\n]+)[*_](?=[\s).,!?:;]|$)/g, '$1$2');
+  // Each remaining line (heading, list item, paragraph) becomes a sentence.
+  return cleaned
+    .split('\n')
+    .map((l) => l
+      .replace(/^\s{0,3}#{1,6}\s+/, '')
+      .replace(/^\s*[-*+•]\s+/, '')
+      .replace(/^\s*\d+[.)]\s+/, '')
+      .trim())
+    .filter((l) => l && !/^\|.*\|$/.test(l) && !/^[-=_*]{3,}$/.test(l))
+    .map((l) => (/[.!?:;,…]$/.test(l) ? l : `${l}.`))
+    .join(' ')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+}
+
+// ---------------- manager ----------------
+
 export class ChatManager {
   constructor({ broadcast }) {
     this.broadcast = broadcast; // (msg, convId|null) => void
-    this.runs = new Map(); // convId -> estado do pedido em curso
-    this.assistIndex = new Map(); // conversation_id do HA -> id da conversa da app
+    this.runs = new Map(); // convId -> state of the running request
+    this.assistIndex = new Map(); // HA conversation_id -> app conversation id
   }
 
   isRunning(id) {
@@ -161,61 +213,66 @@ export class ChatManager {
     this.broadcast({ t: 'lista_alterada' }, null);
   }
 
-  async send(convId, text, model) {
+  async send(convId, text, model, requestedLang) {
     const opts = loadOptions();
+    const lang = resolveLang(opts.idioma, requestedLang);
+    ensureInstructions(lang);
     let conv = convId ? this.getConv(convId) : null;
-    if (!conv) conv = newConv(model || opts.modelo);
-    if (this.isRunning(conv.id)) throw new Error('Já há um pedido em curso nesta conversa.');
+    if (!conv) conv = newConv(model || opts.modelo, lang);
+    if (this.isRunning(conv.id)) throw new Error('busy');
     if (model) conv.model = model;
+    conv.lang = lang;
     const clean = String(text || '').trim();
-    if (!clean) throw new Error('Mensagem vazia.');
-    if (conv.title === 'Nova conversa') conv.title = clean.replace(/\s+/g, ' ').slice(0, 60);
+    if (!clean) throw new Error('empty');
+    if (!conv.title || conv.title === 'Nova conversa') conv.title = clean.replace(/\s+/g, ' ').slice(0, 60);
     this.addItem(conv, { type: 'user', text: clean });
     saveConv(conv);
     this.broadcast({ t: 'lista_alterada' }, null);
-    this.run(conv, clean, opts).catch((e) => log('erro inesperado no pedido:', e));
+    this.run(conv, clean, opts).catch((e) => log('unexpected error in request:', e));
     return conv.id;
   }
 
   /**
-   * Pedido vindo do Assist do HA (integração "Claude Chat"). Espera pela resposta
-   * e devolve só o texto final, para ser dito em voz alta.
+   * Request coming from Home Assistant Assist (the "Claude Chat" integration). Waits
+   * for the answer and returns only the final text, ready to be spoken.
    */
-  async assist(haConvId, text) {
+  async assist(haConvId, text, requestedLang) {
     const opts = loadOptions();
+    const lang = resolveLang(opts.idioma, requestedLang);
+    ensureInstructions(lang);
     const clean = String(text || '').trim();
-    if (!clean) return { resposta: 'Não percebi o pedido.', conv: null };
+    if (!clean) return { resposta: t(lang, 'assist_empty'), conv: null };
     let conv = null;
     const known = haConvId ? this.assistIndex.get(haConvId) : null;
     if (known) conv = this.getConv(known);
     if (!conv) {
-      conv = newConv(opts.modelo_assist);
+      conv = newConv(opts.modelo_assist, lang);
       conv.title = `Assist: ${clean.replace(/\s+/g, ' ').slice(0, 52)}`;
       conv.origem = 'assist';
       if (haConvId) this.assistIndex.set(haConvId, conv.id);
     }
-    if (this.isRunning(conv.id)) return { resposta: 'Ainda estou a tratar do pedido anterior.', conv: conv.id };
+    if (this.isRunning(conv.id)) return { resposta: t(lang, 'assist_busy'), conv: conv.id };
+    conv.lang = lang;
     this.addItem(conv, { type: 'user', text: clean, origem: 'assist' });
     saveConv(conv);
     this.broadcast({ t: 'lista_alterada' }, null);
     const start = conv.items.length;
-    const timer = setTimeout(() => this.stop(conv.id), ASSIST_TIMEOUT_MS);
-    let timedOut = false;
     const t0 = Date.now();
+    const timer = setTimeout(() => this.stop(conv.id), ASSIST_TIMEOUT_MS);
     try {
       await this.run(conv, clean, opts, 'assist');
     } finally {
       clearTimeout(timer);
-      timedOut = Date.now() - t0 >= ASSIST_TIMEOUT_MS - 50;
     }
+    const timedOut = Date.now() - t0 >= ASSIST_TIMEOUT_MS - 50;
     const novos = conv.items.slice(start);
     const textos = novos.filter((i) => i.type === 'texto' && i.text && i.text.trim());
     const erro = novos.filter((i) => i.type === 'erro').pop();
     let resposta;
-    if (textos.length) resposta = textos[textos.length - 1].text.trim();
-    else if (timedOut) resposta = 'Demorei demasiado a responder. Tenta outra vez.';
+    if (textos.length) resposta = forSpeech(textos[textos.length - 1].text);
+    else if (timedOut) resposta = t(lang, 'assist_timeout');
     else if (erro) resposta = erro.text;
-    else resposta = 'Feito.';
+    resposta = resposta || t(lang, 'assist_done');
     log(`Assist (${Math.round((Date.now() - t0) / 100) / 10}s):`, clean.slice(0, 80), '→', resposta.slice(0, 80));
     return { resposta, conv: conv.id };
   }
@@ -237,22 +294,20 @@ export class ChatManager {
   }
 
   async decide(conv, run, opts, toolName, input, o) {
+    const lang = conv.lang;
     const c = classify(toolName, input);
     if (c === 'auto') return { behavior: 'allow', updatedInput: input };
-    if (c === 'deny') return { behavior: 'deny', message: 'Esta ferramenta não está disponível nesta app.' };
+    if (c === 'deny') return { behavior: 'deny', message: t(lang, 'tool_unavailable') };
     if (!opts.confirmar_alteracoes || run.allowAll) return { behavior: 'allow', updatedInput: input };
     if (run.modo === 'assist') {
-      // Sem ninguém para carregar em "Permitir": só controlo de dispositivos.
+      // Nobody is there to press "Allow": only device control goes through.
       if (assistPermite(toolName, input)) return { behavior: 'allow', updatedInput: input };
-      return {
-        behavior: 'deny',
-        message: 'Pelo Assist só podes controlar dispositivos. Para esta ação o utilizador tem de usar a app Claude Chat, onde pode confirmar.',
-      };
+      return { behavior: 'deny', message: t(lang, 'assist_devices_only') };
     }
 
     const toolId = o?.toolUseID || uid();
     let item = this.findItem(conv, toolId);
-    if (!item) item = this.addItem(conv, { id: toolId, type: 'ferramenta', name: toolName, label: describeTool(toolName), input, status: 'a_correr' });
+    if (!item) item = this.addItem(conv, { id: toolId, type: 'ferramenta', name: toolName, label: describeTool(toolName, lang), input, status: 'a_correr' });
     item.aprovacao = 'pendente';
     this.emitItem(conv, item);
     saveConv(conv);
@@ -271,9 +326,7 @@ export class ChatManager {
     item.aprovacao = ok ? 'permitida' : 'recusada';
     if (!ok) item.status = 'recusada';
     this.emitItem(conv, item);
-    return ok
-      ? { behavior: 'allow', updatedInput: input }
-      : { behavior: 'deny', message: 'O utilizador recusou esta ação.' };
+    return ok ? { behavior: 'allow', updatedInput: input } : { behavior: 'deny', message: t(lang, 'user_declined') };
   }
 
   async run(conv, text, opts, modo = 'app') {
@@ -306,14 +359,14 @@ export class ChatManager {
           model: conv.model || opts.modelo,
           cwd: CONFIG_DIR,
           resume: conv.sessionId || undefined,
-          systemPrompt: buildSystemPrompt(opts, modo),
+          systemPrompt: buildSystemPrompt(opts, modo, conv.lang),
           tools: ['Read', 'Edit', 'Write', 'Glob', 'Grep', 'WebSearch', 'WebFetch', 'ToolSearch'],
           mcpServers,
           settingSources: [],
           permissionMode: 'default',
           canUseTool: (name, input, o) => this.decide(conv, run, opts, name, input, o),
-          // Barreira extra: ficheiros fora de /config são sempre recusados, mesmo
-          // quando o Claude Code não pediria autorização (leituras).
+          // Extra guard: files outside /config are always refused, even when Claude
+          // Code would not ask for permission (reads).
           hooks: {
             PreToolUse: [{
               matcher: 'Read|Glob|Grep|Edit|Write|MultiEdit|Bash',
@@ -324,7 +377,7 @@ export class ChatManager {
                   hookSpecificOutput: {
                     hookEventName: 'PreToolUse',
                     permissionDecision: 'deny',
-                    permissionDecisionReason: `Nesta app só podes usar ficheiros dentro de ${CONFIG_DIR}.`,
+                    permissionDecisionReason: t(conv.lang, 'files_only_config', { dir: CONFIG_DIR }),
                   },
                 };
               }],
@@ -343,10 +396,10 @@ export class ChatManager {
     } catch (e) {
       if (!run.stopped) {
         const msg = String(e?.message || e);
-        log('erro no pedido:', msg, stderrTail ? `| stderr: ${stderrTail.slice(-500)}` : '');
-        // Se a sessão guardada já não existir, recomeça sem ela na próxima vez.
+        log('request error:', msg, stderrTail ? `| stderr: ${stderrTail.slice(-500)}` : '');
+        // If the saved session no longer exists, start without it next time.
         if (/session|resume/i.test(msg) && conv.sessionId) conv.sessionId = null;
-        this.addErro(conv, friendlyError(null, `${msg} ${stderrTail.slice(-300)}`.trim()));
+        this.addErro(conv, friendlyError(conv.lang, null, `${msg} ${stderrTail.slice(-300)}`.trim()));
       }
     } finally {
       for (const resolve of run.approvals.values()) resolve('recusar');
@@ -361,7 +414,7 @@ export class ChatManager {
           this.emitItem(conv, it);
         }
       }
-      if (run.stopped) this.addItem(conv, { type: 'aviso', text: 'Pedido interrompido.' });
+      if (run.stopped) this.addItem(conv, { type: 'aviso', text: t(conv.lang, 'interrupted') });
       this.runs.delete(conv.id);
       saveConv(conv);
       this.broadcast({ t: 'a_correr', conv: conv.id, running: false }, conv.id);
@@ -370,7 +423,7 @@ export class ChatManager {
   }
 
   handle(conv, run, m) {
-    if (m.parent_tool_use_id) return; // mensagens de sub-agentes: não mostrar
+    if (m.parent_tool_use_id) return; // sub-agent messages: not shown
     switch (m.type) {
       case 'system':
         if (m.subtype === 'init') {
@@ -378,7 +431,7 @@ export class ChatManager {
           const srv = (m.mcp_servers || []).find((s) => s.name === MCP_NAME);
           if (srv && /fail|error|needs-auth/i.test(srv.status) && !run.warned) {
             run.warned = true;
-            this.addItem(conv, { type: 'aviso', text: `Não consegui ligar ao Home Assistant (servidor MCP: ${srv.status}). Verifica o URL nas opções da app.` });
+            this.addItem(conv, { type: 'aviso', text: t(conv.lang, 'warn_mcp', { status: srv.status }) });
           }
         }
         break;
@@ -402,7 +455,7 @@ export class ChatManager {
       case 'assistant': {
         if (m.error && m.error !== 'max_output_tokens') {
           const txt = (m.message?.content || []).filter((b) => b.type === 'text').map((b) => b.text).join(' ');
-          this.addErro(conv, friendlyError(m.error, txt));
+          this.addErro(conv, friendlyError(conv.lang, m.error, txt));
           break;
         }
         for (const b of m.message?.content || []) {
@@ -423,9 +476,9 @@ export class ChatManager {
               this.addItem(conv, { type: 'texto', text: b.text, msgId: m.message.id, final: true });
             }
           } else if (b.type === 'tool_use') {
-            let it = this.findItem(conv, b.id);
+            const it = this.findItem(conv, b.id);
             if (!it) {
-              this.addItem(conv, { id: b.id, type: 'ferramenta', name: b.name, label: describeTool(b.name), input: b.input, status: 'a_correr' });
+              this.addItem(conv, { id: b.id, type: 'ferramenta', name: b.name, label: describeTool(b.name, conv.lang), input: b.input, status: 'a_correr' });
             } else {
               it.input = b.input;
               this.emitItem(conv, it);
@@ -443,7 +496,7 @@ export class ChatManager {
           const it = this.findItem(conv, b.tool_use_id);
           if (!it) continue;
           let res = toolResultText(b.content);
-          if (res.length > RESULT_MAX) res = `${res.slice(0, RESULT_MAX)}\n… (${res.length - RESULT_MAX} caracteres cortados)`;
+          if (res.length > RESULT_MAX) res = `${res.slice(0, RESULT_MAX)}\n… (+${res.length - RESULT_MAX})`;
           it.result = res;
           if (it.status !== 'recusada') it.status = b.is_error ? 'erro' : 'ok';
           this.emitItem(conv, it);
@@ -453,9 +506,9 @@ export class ChatManager {
       case 'result':
         if (m.session_id) conv.sessionId = m.session_id;
         if (m.is_error || (m.subtype && m.subtype !== 'success')) {
-          if (!run.stopped) this.addErro(conv, friendlyError(m.subtype, m.result || (m.errors || []).join(' ')));
+          if (!run.stopped) this.addErro(conv, friendlyError(conv.lang, m.subtype, m.result || (m.errors || []).join(' ')));
         }
-        run.lastResult = { ms: m.duration_ms, custo: m.total_cost_usd };
+        run.lastResult = { ms: m.duration_ms, cost: m.total_cost_usd };
         break;
       default:
         break;

@@ -1,6 +1,7 @@
-// Início de sessão com a conta Claude (subscrição), feito dentro da app.
-// Corre "claude auth login" num pseudo-terminal (comando `script`), mostra o
-// link de autorização na interface e envia o código que colares.
+// Sign-in with the user's Claude account (subscription), done inside the app.
+// Runs "claude auth login" in a pseudo-terminal (`script` command), shows the
+// authorisation link in the interface and sends the code the user pastes.
+// Created by AI (Claude) for the ha-claude-chat project.
 import { spawn, execFile } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { loadOptions, log } from './config.mjs';
@@ -47,8 +48,8 @@ export function authStatus() {
         expires: st.loginExpiresAt || null,
         viaOpcao: null,
       };
-      if (opts.anthropic_api_key) out.viaOpcao = 'chave de API (opções da app)';
-      else if (opts.token_claude) out.viaOpcao = 'token Claude (opções da app)';
+      if (opts.anthropic_api_key) out.viaOpcao = 'api_key';
+      else if (opts.token_claude) out.viaOpcao = 'token';
       resolve(out);
     });
   });
@@ -91,7 +92,7 @@ export function loginStart() {
     const tick = () => {
       if (state.url) return resolve({ ok: true, url: state.url });
       if (state.done || Date.now() - t0 > 25000) {
-        return resolve({ ok: false, error: 'Não consegui obter o link de autorização.', detalhe: state.output.slice(-800) });
+        return resolve({ ok: false, error: 'auth_no_link', detalhe: state.output.slice(-800) });
       }
       setTimeout(tick, 250);
     };
@@ -101,9 +102,9 @@ export function loginStart() {
 
 export function loginCode(code) {
   const state = login;
-  if (!state || state.done) return Promise.resolve({ ok: false, error: 'O início de sessão já não está ativo. Começa outra vez.' });
+  if (!state || state.done) return Promise.resolve({ ok: false, error: 'auth_expired' });
   const clean = String(code || '').trim();
-  if (!clean) return Promise.resolve({ ok: false, error: 'Código vazio.' });
+  if (!clean) return Promise.resolve({ ok: false, error: 'auth_empty_code' });
   const before = state.output.length;
   state.proc.stdin.write(`${clean}\r`);
   return new Promise((resolve) => {
@@ -111,7 +112,7 @@ export function loginCode(code) {
     const tick = async () => {
       if (state.done) {
         const st = await authStatus();
-        return resolve({ ok: st.loggedIn, error: st.loggedIn ? null : 'O código não foi aceite.', detalhe: state.output.slice(before).slice(-800) });
+        return resolve({ ok: st.loggedIn, error: st.loggedIn ? null : 'auth_code_rejected', detalhe: state.output.slice(before).slice(-800) });
       }
       if (Date.now() - t0 > 45000) {
         const st = await authStatus();
@@ -119,7 +120,7 @@ export function loginCode(code) {
           try { state.proc.kill('SIGTERM'); } catch { /* ignora */ }
           return resolve({ ok: true });
         }
-        return resolve({ ok: false, error: 'Sem resposta ao código.', detalhe: state.output.slice(before).slice(-800) });
+        return resolve({ ok: false, error: 'auth_no_reply', detalhe: state.output.slice(before).slice(-800) });
       }
       setTimeout(tick, 300);
     };

@@ -1,9 +1,111 @@
-// Claude Chat para Home Assistant — interface. Criado por IA (Claude).
+// Claude Chat for Home Assistant — interface. Created by AI (Claude).
 (() => {
   'use strict';
 
+  // ---------------- translations ----------------
+  const I18N = {
+    en: {
+      conversations: 'Conversations', new_chat: 'New conversation', settings: 'Settings', model: 'Model',
+      empty_title: 'Hi! How can I help around the house?',
+      empty_text: 'Ask about the state of anything, request changes to automations, or tell me what to remember.',
+      sug1: 'Which lights are on?', sug2: 'Are any devices unavailable?', sug3: 'Which automations ran in the last hour?', sug4: "Summarise today's energy use",
+      placeholder: 'Write a message…', message: 'Message', send: 'Send', stop: 'Stop', close: 'Close',
+      footnote: 'Claude can make mistakes. Changes to your home ask for your confirmation.',
+      footnote_noconfirm: 'Claude can make mistakes. Confirmation of changes is turned off in the app options.',
+      tab_account: 'Account', tab_instructions: 'Instructions and memory', tab_connection: 'Connection',
+      login_step1: 'Open the link and authorise with your Claude account:', login_link: 'Open authorisation page',
+      login_step2: 'Copy the code shown at the end and paste it here:', login_code: 'Authorisation code', login_finish: 'Finish',
+      login: 'Sign in', logout: 'Sign out',
+      account_help: 'The app uses your Claude subscription. Alternatively, you can set an API key or a token in the app options in Home Assistant.',
+      instr_help: 'What Claude should always know: house rules, preferences, device names. Claude also updates this text when you ask it to remember or forget something.',
+      save: 'Save', test_connection: 'Test connection',
+      no_convs: 'No conversations yet.', yesterday: 'yesterday', delete_conv: 'Delete conversation', confirm_delete: 'Delete the conversation "{t}"?',
+      req: 'Request', res: 'Result', approved: 'approved ·',
+      st_ok: 'done', st_erro: 'error', st_recusada: 'declined', st_interrompida: 'stopped',
+      wants: 'Claude wants to: {x}', details: 'See details', allow: 'Allow', decline: 'Decline', allow_all: 'Allow everything in this request',
+      no_conn: 'No connection to the app. Try again in a moment.', conn_lost: 'Connection to the app lost. Retrying…', typing: 'Claude is working',
+      banner_login: 'The app is not signed in to your Claude account yet.',
+      banner_mcp_missing: 'The ha-mcp server URL is missing in the app options (Settings → Apps → Claude Chat → Configuration).',
+      banner_mcp_err: 'Cannot reach ha-mcp: {e}.', retry: 'Try again',
+      banner_ro: 'ha-mcp is in read-only mode: Claude can look things up but cannot change anything.',
+      acc_signed: 'Signed in to your Claude account{e}', acc_api_key: 'Using an API key (app options)', acc_token: 'Using a Claude token (app options)', acc_none: 'Not signed in',
+      version: 'Version', ha_mcp: 'Home Assistant (ha-mcp)', mcp_not_conf: 'not configured', mcp_ok: 'connected ({n} tools)', mcp_ro: ' — read-only', mcp_err: 'error: {e}',
+      default_model: 'Default model', assist_model: 'Assist model', language: 'Language', lang_auto: 'automatic', confirm_changes: 'Confirm changes', yes: 'yes', no: 'no',
+      assist_title: 'Home Assistant Assist',
+      assist_help: 'To make Assist (conversation dialog and voice) answer through this app, install the <b>Claude Chat</b> integration and use these details:',
+      url: 'URL', token: 'Token', show: 'show', hide: 'hide', copy: 'copy', copied: 'copied', select_copy: 'select and copy',
+      login_preparing: 'Preparing sign-in…', login_checking: 'Checking the code…', login_ok: 'Signed in!', logout_confirm: 'Sign out of the Claude account in this app?', logged_out: 'Signed out.',
+      auth_no_link: 'Could not get the authorisation link.', auth_expired: 'The sign-in is no longer active. Start again.', auth_empty_code: 'Empty code.',
+      auth_code_rejected: 'The code was not accepted.', auth_no_reply: 'No reply to the code.', failed: 'Failed.',
+      saved: 'Saved. It applies from the next message.', testing: 'Testing…',
+      busy: 'A request is already running in this conversation.', empty: 'Empty message.',
+    },
+    pt: {
+      conversations: 'Conversas', new_chat: 'Nova conversa', settings: 'Definições', model: 'Modelo',
+      empty_title: 'Olá! Em que posso ajudar na casa?',
+      empty_text: 'Pergunta pelo estado de qualquer coisa, pede alterações em automatizações ou diz-me o que devo memorizar.',
+      sug1: 'Que luzes estão acesas?', sug2: 'Há algum dispositivo indisponível?', sug3: 'Que automatizações correram na última hora?', sug4: 'Resume o consumo de energia de hoje',
+      placeholder: 'Escreve uma mensagem…', message: 'Mensagem', send: 'Enviar', stop: 'Parar', close: 'Fechar',
+      footnote: 'O Claude pode enganar-se. As alterações à casa pedem a tua confirmação.',
+      footnote_noconfirm: 'O Claude pode enganar-se. A confirmação de alterações está desligada nas opções da app.',
+      tab_account: 'Conta', tab_instructions: 'Instruções e memória', tab_connection: 'Ligação',
+      login_step1: 'Abre o link e autoriza com a tua conta Claude:', login_link: 'Abrir página de autorização',
+      login_step2: 'Copia o código que aparece no fim e cola-o aqui:', login_code: 'Código de autorização', login_finish: 'Concluir',
+      login: 'Iniciar sessão', logout: 'Terminar sessão',
+      account_help: 'A app usa a tua subscrição Claude. Em alternativa, podes pôr uma chave de API ou um token nas opções da app no Home Assistant.',
+      instr_help: 'O que o Claude deve saber sempre: regras da casa, preferências, nomes de dispositivos. O Claude também atualiza este texto quando lhe pedes para memorizar ou esquecer algo.',
+      save: 'Guardar', test_connection: 'Testar ligação',
+      no_convs: 'Ainda sem conversas.', yesterday: 'ontem', delete_conv: 'Apagar conversa', confirm_delete: 'Apagar a conversa "{t}"?',
+      req: 'Pedido', res: 'Resultado', approved: 'aprovada ·',
+      st_ok: 'feito', st_erro: 'erro', st_recusada: 'recusada', st_interrompida: 'interrompida',
+      wants: 'O Claude quer: {x}', details: 'Ver detalhes', allow: 'Permitir', decline: 'Recusar', allow_all: 'Permitir tudo neste pedido',
+      no_conn: 'Sem ligação à app. Tenta de novo daqui a pouco.', conn_lost: 'Ligação à app perdida. A tentar de novo…', typing: 'O Claude está a trabalhar',
+      banner_login: 'A app ainda não tem sessão iniciada na tua conta Claude.',
+      banner_mcp_missing: 'Falta o URL do servidor ha-mcp nas opções da app (Definições → Apps → Claude Chat → Configuração).',
+      banner_mcp_err: 'Não consigo ligar ao ha-mcp: {e}.', retry: 'Tentar de novo',
+      banner_ro: 'O ha-mcp está em modo só de leitura: o Claude consegue consultar a casa, mas não alterar nada.',
+      acc_signed: 'Sessão iniciada na conta Claude{e}', acc_api_key: 'A usar uma chave de API (opções da app)', acc_token: 'A usar um token Claude (opções da app)', acc_none: 'Sem sessão iniciada',
+      version: 'Versão', ha_mcp: 'Home Assistant (ha-mcp)', mcp_not_conf: 'não configurado', mcp_ok: 'ligado ({n} ferramentas)', mcp_ro: ' — só de leitura', mcp_err: 'erro: {e}',
+      default_model: 'Modelo por omissão', assist_model: 'Modelo do Assist', language: 'Língua', lang_auto: 'automática', confirm_changes: 'Confirmar alterações', yes: 'sim', no: 'não',
+      assist_title: 'Assist do Home Assistant',
+      assist_help: 'Para o Assist (janela de conversa e voz) responder por esta app, instala a integração <b>Claude Chat</b> e usa estes dados:',
+      url: 'URL', token: 'Token', show: 'mostrar', hide: 'esconder', copy: 'copiar', copied: 'copiado', select_copy: 'seleciona e copia',
+      login_preparing: 'A preparar o início de sessão…', login_checking: 'A confirmar o código…', login_ok: 'Sessão iniciada!', logout_confirm: 'Terminar a sessão da conta Claude nesta app?', logged_out: 'Sessão terminada.',
+      auth_no_link: 'Não consegui obter o link de autorização.', auth_expired: 'O início de sessão já não está ativo. Começa outra vez.', auth_empty_code: 'Código vazio.',
+      auth_code_rejected: 'O código não foi aceite.', auth_no_reply: 'Sem resposta ao código.', failed: 'Falhou.',
+      saved: 'Guardado. Vale a partir da próxima mensagem.', testing: 'A testar…',
+      busy: 'Já há um pedido em curso nesta conversa.', empty: 'Mensagem vazia.',
+    },
+  };
+
+  // Language tag used for Claude's answers ("auto" follows Home Assistant / the browser).
+  function detectLang() {
+    try {
+      const l = window.parent && window.parent !== window ? window.parent.document.documentElement.lang : '';
+      if (l) return l;
+    } catch {
+      // different origin: ignore
+    }
+    return navigator.language || 'en';
+  }
+  let LANG_TAG = detectLang();
+  let UI = /^pt\b/i.test(LANG_TAG) ? 'pt' : 'en';
+  function tr(key, vars = {}) {
+    let s = I18N[UI][key] ?? I18N.en[key] ?? key;
+    for (const [k, v] of Object.entries(vars)) s = s.split(`{${k}}`).join(String(v));
+    return s;
+  }
+  function setLang(tag) {
+    LANG_TAG = tag;
+    UI = /^pt\b/i.test(tag) ? 'pt' : 'en';
+    document.documentElement.lang = UI === 'pt' ? 'pt-PT' : 'en';
+    document.querySelectorAll('[data-i18n]').forEach((e) => { e.textContent = tr(e.dataset.i18n); });
+    document.querySelectorAll('[data-i18n-placeholder]').forEach((e) => { e.placeholder = tr(e.dataset.i18nPlaceholder); });
+    document.querySelectorAll('[data-i18n-aria]').forEach((e) => { e.setAttribute('aria-label', tr(e.dataset.i18nAria)); });
+  }
+
   const base = location.pathname.endsWith('/') ? location.pathname : `${location.pathname}/`;
-  const $ = (s, el = document) => el.querySelector(s);
+  const $ = (s, root = document) => root.querySelector(s);
   const el = (tag, cls, html) => {
     const e = document.createElement(tag);
     if (cls) e.className = cls;
@@ -13,26 +115,17 @@
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const store = {
     get(k) { try { return localStorage.getItem(k); } catch { return null; } },
-    set(k, v) { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch { /* sem armazenamento */ } },
+    set(k, v) { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch { /* no storage */ } },
   };
 
   const S = {
-    convId: null,
-    conv: null,
-    lista: [],
-    running: new Set(),
-    estado: null,
-    modeloNovo: null,
-    ws: null,
-    wsOpen: false,
-    retry: 1000,
-    refSeq: 0,
+    convId: null, conv: null, lista: [], running: new Set(), estado: null, modeloNovo: null,
+    ws: null, wsOpen: false, retry: 1000, refSeq: 0,
   };
 
   const ICON = {
     tool: '<svg viewBox="0 0 24 24"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.4-.6-.6-2.4z"/></svg>',
     trash: '<svg viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg>',
-    chev: '<svg viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg>',
   };
 
   // ---------------- API ----------------
@@ -84,7 +177,7 @@
     };
     ws.onclose = () => {
       S.wsOpen = false;
-      setBanner('ligacao', { tipo: 'erro', texto: 'Ligação à app perdida. A tentar de novo…' });
+      setBanner('ligacao', { tipo: 'erro', texto: tr('conn_lost') });
       setTimeout(connect, S.retry);
       S.retry = Math.min(S.retry * 2, 10000);
     };
@@ -144,14 +237,14 @@
         loadLista();
         break;
       case 'erro':
-        toastErro(m.texto);
+        toastErro(I18N.en[m.texto] ? tr(m.texto) : m.texto);
         break;
       default:
         break;
     }
   }
 
-  // ---------------- lista de conversas ----------------
+  // ---------------- conversation list ----------------
   let listaTimer = null;
   function loadLista() {
     clearTimeout(listaTimer);
@@ -174,36 +267,39 @@
   }
 
   function quando(ts) {
+    const loc = UI === 'pt' ? 'pt-PT' : undefined;
     const d = new Date(ts);
     const now = new Date();
     const dia = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
     const diff = (dia(now) - dia(d)) / 86400000;
-    if (diff === 0) return d.toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' });
-    if (diff === 1) return 'ontem';
-    if (diff < 7) return d.toLocaleDateString('pt-PT', { weekday: 'short' });
-    return d.toLocaleDateString('pt-PT', { day: '2-digit', month: '2-digit' });
+    if (diff === 0) return d.toLocaleTimeString(loc, { hour: '2-digit', minute: '2-digit' });
+    if (diff === 1) return tr('yesterday');
+    if (diff < 7) return d.toLocaleDateString(loc, { weekday: 'short' });
+    return d.toLocaleDateString(loc, { day: '2-digit', month: '2-digit' });
   }
+
+  const tituloDe = (c) => c.title || tr('new_chat');
 
   function renderLista() {
     const nav = $('#lista');
     nav.innerHTML = '';
     if (!S.lista.length) {
-      nav.append(el('div', 'lista-vazia', 'Ainda sem conversas.'));
+      nav.append(el('div', 'lista-vazia', esc(tr('no_convs'))));
       return;
     }
     for (const c of S.lista) {
       const b = el('button', `conv${c.id === S.convId ? ' ativa' : ''}`);
       b.type = 'button';
-      b.title = c.title;
+      b.title = tituloDe(c);
       if (S.running.has(c.id)) b.append(el('span', 'spin'));
-      b.append(el('span', 'nome', esc(c.title)));
+      b.append(el('span', 'nome', esc(tituloDe(c))));
       b.append(el('span', 'quando', esc(quando(c.updated))));
       const del = el('span', 'apagar', ICON.trash);
       del.setAttribute('role', 'button');
-      del.setAttribute('aria-label', 'Apagar conversa');
+      del.setAttribute('aria-label', tr('delete_conv'));
       del.addEventListener('click', async (ev) => {
         ev.stopPropagation();
-        if (!window.confirm(`Apagar a conversa "${c.title}"?`)) return;
+        if (!window.confirm(tr('confirm_delete', { t: tituloDe(c) }))) return;
         try {
           await api(`api/conversas/${c.id}`, { method: 'DELETE' });
           if (c.id === S.convId) novaConversa();
@@ -218,7 +314,7 @@
     }
   }
 
-  // ---------------- conversa ----------------
+  // ---------------- conversation ----------------
   function abrirConversa(id) {
     S.convId = id;
     S.conv = null;
@@ -253,7 +349,7 @@
   }
 
   function renderTopo() {
-    $('#titulo').textContent = S.conv ? S.conv.title : 'Nova conversa';
+    $('#titulo').textContent = S.conv ? tituloDe(S.conv) : tr('new_chat');
     const padrao = S.estado?.modelo || 'sonnet';
     $('#sel-modelo').value = (S.conv && S.conv.model) || S.modeloNovo || padrao;
   }
@@ -311,7 +407,7 @@
     const short = name.replace(/^mcp__ha__/, '');
     const parts = [];
     if (short === 'ha_call_service' && input.domain && input.service) parts.push(`<code>${esc(`${input.domain}.${input.service}`)}</code>`);
-    const keys = ['entity_id', 'alias', 'name', 'title', 'identifier', 'automation_id', 'script_id', 'slug', 'action', 'url_path', 'description'];
+    const keys = ['entity_id', 'alias', 'name', 'title', 'identifier', 'automation_id', 'script_id', 'scene_id', 'slug', 'action', 'run', 'url_path', 'description'];
     for (const k of keys) {
       const v = input[k] ?? input.config?.[k] ?? input.data?.[k];
       if (v == null || v === '') continue;
@@ -328,8 +424,6 @@
     }
     try { return JSON.stringify(v, null, 2); } catch { return String(v); }
   }
-
-  const ESTADOS = { a_correr: '', ok: 'feito', erro: 'erro', recusada: 'recusada', interrompida: 'interrompida', sem_resultado: '' };
 
   function renderItem(it) {
     let node;
@@ -367,17 +461,17 @@
     sum.innerHTML = ICON.tool;
     const label = it.label || String(it.name || '').replace(/^mcp__ha__/, '');
     sum.append(el('span', 'lbl', esc(label)));
-    if (it.aprovacao === 'permitida') sum.append(el('span', 'estado', 'aprovada ·'));
+    if (it.aprovacao === 'permitida') sum.append(el('span', 'estado', esc(tr('approved'))));
     if (it.status === 'a_correr') sum.append(el('span', 'spin'));
-    else if (ESTADOS[it.status]) sum.append(el('span', `estado ${it.status}`, esc(ESTADOS[it.status])));
+    else if (I18N.en[`st_${it.status}`]) sum.append(el('span', `estado ${it.status}`, esc(tr(`st_${it.status}`))));
     det.append(sum);
     const corpo = el('div', 'corpo');
-    corpo.append(el('h4', null, 'Pedido'));
+    corpo.append(el('h4', null, esc(tr('req'))));
     const pre1 = el('pre');
     pre1.textContent = `${it.name}\n${pretty(it.input)}`;
     corpo.append(pre1);
     if (it.result != null && it.result !== '') {
-      corpo.append(el('h4', null, 'Resultado'));
+      corpo.append(el('h4', null, esc(tr('res'))));
       const pre2 = el('pre');
       pre2.textContent = pretty(it.result);
       corpo.append(pre2);
@@ -390,51 +484,51 @@
   function renderAprovacao(it) {
     const box = el('div', 'aprovar');
     const label = it.label || String(it.name || '').replace(/^mcp__ha__/, '');
-    box.append(el('div', 'q', `O Claude quer: ${esc(label)}`));
+    box.append(el('div', 'q', esc(tr('wants', { x: label }))));
     const r = resumoInput(it.name, it.input);
     if (r) box.append(el('div', 'resumo', r));
     const det = el('details');
-    det.append(el('summary', null, 'Ver detalhes'));
+    det.append(el('summary', null, esc(tr('details'))));
     const pre = el('pre');
     pre.textContent = `${it.name}\n${pretty(it.input)}`;
     det.append(pre);
     box.append(det);
     const bt = el('div', 'botoes');
-    const mk = (txt, cls, decisao) => {
-      const b = el('button', cls, esc(txt));
+    const mk = (key, cls, decisao) => {
+      const b = el('button', cls, esc(tr(key)));
       b.type = 'button';
       b.addEventListener('click', () => {
         bt.querySelectorAll('button').forEach((x) => { x.disabled = true; });
         if (!wsSend({ t: 'aprovar', conv: S.convId, id: it.id, decisao })) {
-          toastErro('Sem ligação à app. Tenta de novo.');
+          toastErro(tr('no_conn'));
           bt.querySelectorAll('button').forEach((x) => { x.disabled = false; });
         }
       });
       return b;
     };
-    bt.append(mk('Permitir', 'btn-primary', 'permitir'), mk('Recusar', 'btn-ghost', 'recusar'), mk('Permitir tudo neste pedido', 'btn-ghost', 'sempre'));
+    bt.append(mk('allow', 'btn-primary', 'permitir'), mk('decline', 'btn-ghost', 'recusar'), mk('allow_all', 'btn-ghost', 'sempre'));
     box.append(bt);
     return box;
   }
 
   function updateTyping() {
     const box = $('#mensagens');
-    let t = $('#typing');
+    let tEl = $('#typing');
     const running = Boolean(S.conv && S.running.has(S.conv.id));
     const items = S.conv ? S.conv.items : [];
     const last = items[items.length - 1];
     const streaming = last && last.type === 'texto' && !last.final;
     const waiting = items.some((x) => x.type === 'ferramenta' && x.aprovacao === 'pendente');
     const show = running && !streaming && !waiting;
-    if (show && !t) {
-      t = el('div', 'a-escrever', '<i></i><i></i><i></i>');
-      t.id = 'typing';
-      t.setAttribute('aria-label', 'O Claude está a trabalhar');
-      box.append(t);
-    } else if (!show && t) {
-      t.remove();
-    } else if (show && t && t !== box.lastElementChild) {
-      box.append(t);
+    if (show && !tEl) {
+      tEl = el('div', 'a-escrever', '<i></i><i></i><i></i>');
+      tEl.id = 'typing';
+      tEl.setAttribute('aria-label', tr('typing'));
+      box.append(tEl);
+    } else if (!show && tEl) {
+      tEl.remove();
+    } else if (show && tEl && tEl !== box.lastElementChild) {
+      box.append(tEl);
     }
   }
 
@@ -451,7 +545,7 @@
     } else c.scrollTop = c.scrollHeight;
   }
 
-  // ---------------- compositor ----------------
+  // ---------------- composer ----------------
   const entrada = $('#entrada');
   function autosize() {
     entrada.style.height = 'auto';
@@ -464,13 +558,13 @@
     $('#btn-enviar').disabled = !entrada.value.trim();
   }
   function enviar(texto) {
-    const t = (texto ?? entrada.value).trim();
-    if (!t) return;
+    const tx = (texto ?? entrada.value).trim();
+    if (!tx) return;
     if (S.convId && S.running.has(S.convId)) return;
     const modelo = $('#sel-modelo').value;
-    const ok = wsSend({ t: 'enviar', conv: S.convId, texto: t, modelo, ref: ++S.refSeq });
+    const ok = wsSend({ t: 'enviar', conv: S.convId, texto: tx, modelo, lang: LANG_TAG, ref: ++S.refSeq });
     if (!ok) {
-      toastErro('Sem ligação à app. Tenta de novo daqui a pouco.');
+      toastErro(tr('no_conn'));
       return;
     }
     entrada.value = '';
@@ -504,7 +598,7 @@
   });
   $('#btn-nova').addEventListener('click', novaConversa);
 
-  // ---------------- menu (telemóvel) ----------------
+  // ---------------- menu (phone) ----------------
   function fecharMenu() {
     $('#sidebar').classList.remove('aberta');
     $('#scrim').hidden = true;
@@ -515,7 +609,7 @@
   });
   $('#scrim').addEventListener('click', fecharMenu);
 
-  // ---------------- avisos ----------------
+  // ---------------- banners ----------------
   const banners = new Map();
   function setBanner(key, b) {
     if (b) banners.set(key, b); else banners.delete(key);
@@ -544,15 +638,20 @@
     try {
       const e = await api(`api/estado${forcar ? '?forcar=1' : ''}`);
       S.estado = e;
+      if (e.idioma && e.idioma !== 'auto' && e.idioma !== LANG_TAG) {
+        setLang(e.idioma);
+        renderLista();
+      }
+      $('.nota').textContent = tr(e.confirmar === false ? 'footnote_noconfirm' : 'footnote');
       const conta = e.conta || {};
       setBanner('conta', conta.loggedIn || conta.viaOpcao ? null : {
-        texto: 'A app ainda não tem sessão iniciada na tua conta Claude.',
-        acao: { texto: 'Iniciar sessão', fn: () => abrirDefinicoes('conta') },
+        texto: tr('banner_login'),
+        acao: { texto: tr('login'), fn: () => abrirDefinicoes('conta') },
       });
       let mcp = null;
-      if (!e.mcp.configurado) mcp = { tipo: 'erro', texto: 'Falta o URL do servidor ha-mcp nas opções da app (Definições → Apps → Claude Chat → Configuração).' };
-      else if (!e.mcp.ok) mcp = { tipo: 'erro', texto: `Não consigo ligar ao ha-mcp: ${e.mcp.error || 'erro desconhecido'}.`, acao: { texto: 'Tentar de novo', fn: () => loadEstado(true) } };
-      else if (e.mcp.readOnlyMode) mcp = { texto: 'O ha-mcp está em modo só de leitura: o Claude consegue consultar a casa, mas não alterar nada.' };
+      if (!e.mcp.configurado) mcp = { tipo: 'erro', texto: tr('banner_mcp_missing') };
+      else if (!e.mcp.ok) mcp = { tipo: 'erro', texto: tr('banner_mcp_err', { e: e.mcp.error || '?' }), acao: { texto: tr('retry'), fn: () => loadEstado(true) } };
+      else if (e.mcp.readOnlyMode) mcp = { texto: tr('banner_ro') };
       setBanner('mcp', mcp);
       if (!S.conv) renderTopo();
       return e;
@@ -562,23 +661,23 @@
     }
   }
 
-  // ---------------- definições ----------------
+  // ---------------- settings ----------------
   const dlg = $('#dlg');
   function mostrarTab(tab) {
-    dlg.querySelectorAll('.tab').forEach((t) => t.classList.toggle('ativo', t.dataset.tab === tab));
+    dlg.querySelectorAll('.tab').forEach((x) => x.classList.toggle('ativo', x.dataset.tab === tab));
     dlg.querySelectorAll('.painel').forEach((p) => { p.hidden = p.dataset.painel !== tab; });
   }
-  dlg.querySelectorAll('.tab').forEach((t) => t.addEventListener('click', () => mostrarTab(t.dataset.tab)));
+  dlg.querySelectorAll('.tab').forEach((x) => x.addEventListener('click', () => mostrarTab(x.dataset.tab)));
 
   function renderConta() {
     const c = S.estado?.conta || {};
     const linha = $('#conta-estado');
     if (c.loggedIn) {
-      linha.innerHTML = `<span class="ponto ok"></span> Sessão iniciada na conta Claude${c.email ? ` (${esc(c.email)})` : ''}`;
+      linha.innerHTML = `<span class="ponto ok"></span> ${esc(tr('acc_signed', { e: c.email ? ` (${c.email})` : '' }))}`;
     } else if (c.viaOpcao) {
-      linha.innerHTML = `<span class="ponto ok"></span> A usar ${esc(c.viaOpcao)}`;
+      linha.innerHTML = `<span class="ponto ok"></span> ${esc(tr(c.viaOpcao === 'api_key' ? 'acc_api_key' : 'acc_token'))}`;
     } else {
-      linha.innerHTML = '<span class="ponto mal"></span> Sem sessão iniciada';
+      linha.innerHTML = `<span class="ponto mal"></span> ${esc(tr('acc_none'))}`;
     }
     $('#btn-login').hidden = Boolean(c.loggedIn);
     $('#btn-logout').hidden = !c.loggedIn;
@@ -588,18 +687,20 @@
     const e = S.estado;
     if (!e) return;
     const m = e.mcp || {};
-    const mcpTxt = !m.configurado ? 'não configurado' : m.ok ? `ligado (${m.tools} ferramentas)${m.readOnlyMode ? ' — só de leitura' : ''}` : `erro: ${m.error || '?'}`;
+    const mcpTxt = !m.configurado ? tr('mcp_not_conf') : m.ok ? tr('mcp_ok', { n: m.tools }) + (m.readOnlyMode ? tr('mcp_ro') : '') : tr('mcp_err', { e: m.error || '?' });
+    const dot = !m.configurado || !m.ok ? 'mal' : m.readOnlyMode ? 'meio' : 'ok';
     $('#sobre').innerHTML = `<dl class="tabela-estado">
-      <dt>Versão</dt><dd>${esc(e.versao)}</dd>
-      <dt>Home Assistant (ha-mcp)</dt><dd><span class="ponto ${!m.configurado || !m.ok ? 'mal' : m.readOnlyMode ? 'meio' : 'ok'}" style="display:inline-block;margin-right:6px"></span>${esc(mcpTxt)}</dd>
-      <dt>Modelo por omissão</dt><dd>${esc(e.modelo)}</dd>
-      <dt>Modelo do Assist</dt><dd>${esc(e.modelo_assist || 'haiku')}</dd>
-      <dt>Confirmar alterações</dt><dd>${e.confirmar ? 'sim' : 'não'}</dd>
+      <dt>${esc(tr('version'))}</dt><dd>${esc(e.versao)}</dd>
+      <dt>${esc(tr('ha_mcp'))}</dt><dd><span class="ponto ${dot}" style="display:inline-block;margin-right:6px"></span>${esc(mcpTxt)}</dd>
+      <dt>${esc(tr('default_model'))}</dt><dd>${esc(e.modelo)}</dd>
+      <dt>${esc(tr('assist_model'))}</dt><dd>${esc(e.modelo_assist || 'haiku')}</dd>
+      <dt>${esc(tr('language'))}</dt><dd>${esc(!e.idioma || e.idioma === 'auto' ? `${tr('lang_auto')} (${LANG_TAG})` : e.idioma)}</dd>
+      <dt>${esc(tr('confirm_changes'))}</dt><dd>${esc(tr(e.confirmar ? 'yes' : 'no'))}</dd>
     </dl>
     <div class="assist-bloco">
-      <h3>Assist do Home Assistant</h3>
-      <p class="ajuda">Para o Assist (janela de conversa e voz) responder por esta app, instala a integração <b>Claude Chat</b> e usa estes dados:</p>
-      <dl class="tabela-estado" id="assist-dados"><dt>URL</dt><dd>…</dd><dt>Token</dt><dd>…</dd></dl>
+      <h3>${esc(tr('assist_title'))}</h3>
+      <p class="ajuda">${tr('assist_help')}</p>
+      <dl class="tabela-estado" id="assist-dados"><dt>${esc(tr('url'))}</dt><dd>…</dd><dt>${esc(tr('token'))}</dt><dd>…</dd></dl>
     </div>`;
     loadAssistInfo();
   }
@@ -617,32 +718,32 @@
         span.textContent = segredo ? '•'.repeat(16) : valor;
         dd.append(span, ' ');
         if (segredo) {
-          const ver = el('button', 'btn-link', 'mostrar');
+          const ver = el('button', 'btn-link', esc(tr('show')));
           ver.type = 'button';
           ver.addEventListener('click', () => {
             const vis = span.textContent === valor;
             span.textContent = vis ? '•'.repeat(16) : valor;
-            ver.textContent = vis ? 'mostrar' : 'esconder';
+            ver.textContent = tr(vis ? 'show' : 'hide');
           });
           dd.append(ver, ' ');
         }
-        const cop = el('button', 'btn-link', 'copiar');
+        const cop = el('button', 'btn-link', esc(tr('copy')));
         cop.type = 'button';
         cop.addEventListener('click', async () => {
           try {
             await navigator.clipboard.writeText(valor);
-            cop.textContent = 'copiado';
+            cop.textContent = tr('copied');
           } catch {
             span.textContent = valor;
-            cop.textContent = 'seleciona e copia';
+            cop.textContent = tr('select_copy');
           }
-          setTimeout(() => { cop.textContent = 'copiar'; }, 2000);
+          setTimeout(() => { cop.textContent = tr('copy'); }, 2000);
         });
         dd.append(cop);
         box.append(dd);
       };
-      linha('URL', r.url, false);
-      linha('Token', r.token, true);
+      linha(tr('url'), r.url, false);
+      linha(tr('token'), r.token, true);
     } catch (e) {
       console.warn(e);
     }
@@ -650,8 +751,8 @@
 
   async function abrirDefinicoes(tab = 'conta') {
     mostrarTab(tab);
-    $('#login-msg').textContent = '';
-    $('#instr-msg').textContent = '';
+    msg('#login-msg', '');
+    msg('#instr-msg', '');
     if (!dlg.open) dlg.showModal();
     fecharMenu();
     renderConta();
@@ -660,11 +761,11 @@
     renderConta();
     renderSobre();
     try {
-      const r = await api('api/instrucoes');
+      const r = await api(`api/instrucoes?lang=${encodeURIComponent(LANG_TAG)}`);
       $('#instrucoes').value = r.texto;
       $('#instr-caminho').textContent = r.caminho;
     } catch (e) {
-      $('#instr-msg').textContent = e.message;
+      msg('#instr-msg', e.message, 'erro');
     }
   }
   $('#btn-definicoes').addEventListener('click', () => abrirDefinicoes('conta'));
@@ -674,11 +775,12 @@
     m.textContent = texto || '';
     m.className = `msg${tipo ? ` ${tipo}` : ''}`;
   }
+  const authMsg = (r) => `${r.error ? tr(r.error) : tr('failed')} ${r.detalhe || ''}`.trim();
 
   $('#btn-login').addEventListener('click', async () => {
     const b = $('#btn-login');
     b.disabled = true;
-    msg('#login-msg', 'A preparar o início de sessão…');
+    msg('#login-msg', tr('login_preparing'));
     try {
       const r = await api('api/auth/iniciar', { method: 'POST' });
       if (r.ok) {
@@ -688,7 +790,7 @@
         msg('#login-msg', '');
         $('#login-codigo').focus();
       } else {
-        msg('#login-msg', `${r.error || 'Falhou.'} ${r.detalhe || ''}`, 'erro');
+        msg('#login-msg', authMsg(r), 'erro');
       }
     } catch (e) {
       msg('#login-msg', e.message, 'erro');
@@ -702,16 +804,16 @@
     const codigo = $('#login-codigo').value.trim();
     if (!codigo) return;
     b.disabled = true;
-    msg('#login-msg', 'A confirmar o código…');
+    msg('#login-msg', tr('login_checking'));
     try {
       const r = await api('api/auth/codigo', { method: 'POST', body: { codigo } });
       if (r.ok) {
-        msg('#login-msg', 'Sessão iniciada!', 'ok');
+        msg('#login-msg', tr('login_ok'), 'ok');
         $('#login-passos').hidden = true;
         await loadEstado(true);
         renderConta();
       } else {
-        msg('#login-msg', `${r.error || 'Falhou.'} ${r.detalhe || ''}`.trim(), 'erro');
+        msg('#login-msg', authMsg(r), 'erro');
       }
     } catch (e) {
       msg('#login-msg', e.message, 'erro');
@@ -721,12 +823,12 @@
   });
 
   $('#btn-logout').addEventListener('click', async () => {
-    if (!window.confirm('Terminar a sessão da conta Claude nesta app?')) return;
+    if (!window.confirm(tr('logout_confirm'))) return;
     try {
       await api('api/auth/sair', { method: 'POST' });
       await loadEstado(true);
       renderConta();
-      msg('#login-msg', 'Sessão terminada.');
+      msg('#login-msg', tr('logged_out'));
     } catch (e) {
       msg('#login-msg', e.message, 'erro');
     }
@@ -735,24 +837,25 @@
   $('#btn-instr-guardar').addEventListener('click', async () => {
     try {
       await api('api/instrucoes', { method: 'PUT', body: { texto: $('#instrucoes').value } });
-      msg('#instr-msg', 'Guardado. Vale a partir da próxima mensagem.', 'ok');
+      msg('#instr-msg', tr('saved'), 'ok');
     } catch (e) {
       msg('#instr-msg', e.message, 'erro');
     }
   });
 
   $('#btn-testar').addEventListener('click', async () => {
-    $('#sobre').innerHTML = '<p class="ajuda">A testar…</p>';
+    $('#sobre').innerHTML = `<p class="ajuda">${esc(tr('testing'))}</p>`;
     await loadEstado(true);
     renderSobre();
   });
 
-  // ---------------- arranque ----------------
+  // ---------------- start ----------------
+  setLang(LANG_TAG);
   (async () => {
     await loadEstado();
     const last = store.get('claude-chat-conv');
     connect();
-    await loadLista();
+    loadLista();
     if (last) abrirConversa(last); else novaConversa();
     setInterval(() => loadEstado(), 5 * 60 * 1000);
   })();

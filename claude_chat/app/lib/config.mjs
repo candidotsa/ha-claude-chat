@@ -1,10 +1,10 @@
-// Claude Chat para Home Assistant — configuração e caminhos.
-// Criado por IA (Claude) para o projeto ha-claude-chat.
+// Claude Chat for Home Assistant — options and paths.
+// Created by AI (Claude) for the ha-claude-chat project.
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 
-export const VERSION = '0.2.0';
+export const VERSION = '0.3.0';
 
 // /data é a pasta persistente da app; /config é a pasta da app em /addon_configs
 // (visível no File editor e no Samba), onde fica o ficheiro de instruções.
@@ -17,11 +17,13 @@ export const PORT = Number(process.env.PORT || 8099);
 export const DEV = process.env.DEV === '1';
 
 export const MODELOS = ['opus', 'sonnet', 'haiku'];
+export const IDIOMAS = ['auto', 'en', 'pt'];
 
 const DEFAULTS = {
   mcp_url: '',
   modelo: 'sonnet',
   modelo_assist: 'haiku',
+  idioma: 'auto',
   confirmar_alteracoes: true,
   anthropic_api_key: '',
   token_claude: '',
@@ -38,6 +40,7 @@ export function loadOptions() {
   if (process.env.MCP_URL && !merged.mcp_url) merged.mcp_url = process.env.MCP_URL;
   if (!MODELOS.includes(merged.modelo)) merged.modelo = 'sonnet';
   if (!MODELOS.includes(merged.modelo_assist)) merged.modelo_assist = 'haiku';
+  if (!IDIOMAS.includes(merged.idioma)) merged.idioma = 'auto';
   merged.mcp_url = String(merged.mcp_url || '').trim();
   return merged;
 }

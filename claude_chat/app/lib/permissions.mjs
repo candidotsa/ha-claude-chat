@@ -1,4 +1,5 @@
-// Decide que ferramentas correm sozinhas e quais precisam da tua confirmação.
+// Decides which tools run on their own and which need the user's confirmation.
+// Created by AI (Claude) for the ha-claude-chat project.
 import path from 'node:path';
 import { CONFIG_DIR, VERSION, log } from './config.mjs';
 
@@ -105,36 +106,41 @@ export function assistPermite(toolName, input = {}) {
 }
 
 const NOMES = {
-  ha_call_service: 'Executar uma ação no Home Assistant',
-  ha_bulk_control: 'Controlar vários dispositivos',
-  ha_config_set_automation: 'Criar ou alterar uma automatização',
-  ha_config_remove_automation: 'Apagar uma automatização',
-  ha_config_set_script: 'Criar ou alterar um script',
-  ha_config_remove_script: 'Apagar um script',
-  ha_config_set_scene: 'Criar ou alterar uma cena',
-  ha_config_remove_scene: 'Apagar uma cena',
-  ha_config_set_helper: 'Criar ou alterar um auxiliar',
-  ha_config_set_dashboard: 'Alterar um painel',
-  ha_config_delete_dashboard: 'Apagar um painel',
-  ha_set_entity: 'Alterar uma entidade',
-  ha_remove_entity: 'Remover uma entidade',
-  ha_set_device: 'Alterar um dispositivo',
-  ha_remove_device: 'Remover um dispositivo',
-  ha_restart: 'Reiniciar o Home Assistant',
-  ha_reload_core: 'Recarregar a configuração',
-  ha_manage_app: 'Gerir uma app',
-  ha_manage_backup: 'Gerir cópias de segurança',
-  ha_manage_updates: 'Gerir atualizações',
-  ha_set_integration: 'Alterar uma integração',
+  ha_call_service: ['Run an action in Home Assistant', 'Executar uma ação no Home Assistant'],
+  ha_bulk_control: ['Control several devices', 'Controlar vários dispositivos'],
+  ha_config_set_automation: ['Create or change an automation', 'Criar ou alterar uma automatização'],
+  ha_config_remove_automation: ['Delete an automation', 'Apagar uma automatização'],
+  ha_config_set_script: ['Create, change or run a script', 'Criar, alterar ou correr um script'],
+  ha_config_remove_script: ['Delete a script', 'Apagar um script'],
+  ha_config_set_scene: ['Create, change or activate a scene', 'Criar, alterar ou ativar uma cena'],
+  ha_config_remove_scene: ['Delete a scene', 'Apagar uma cena'],
+  ha_config_set_helper: ['Create or change a helper', 'Criar ou alterar um auxiliar'],
+  ha_config_set_dashboard: ['Change a dashboard', 'Alterar um painel'],
+  ha_config_delete_dashboard: ['Delete a dashboard', 'Apagar um painel'],
+  ha_set_entity: ['Change an entity', 'Alterar uma entidade'],
+  ha_remove_entity: ['Remove an entity', 'Remover uma entidade'],
+  ha_set_device: ['Change a device', 'Alterar um dispositivo'],
+  ha_remove_device: ['Remove a device', 'Remover um dispositivo'],
+  ha_restart: ['Restart Home Assistant', 'Reiniciar o Home Assistant'],
+  ha_reload_core: ['Reload the configuration', 'Recarregar a configuração'],
+  ha_manage_app: ['Manage an app', 'Gerir uma app'],
+  ha_manage_backup: ['Manage backups', 'Gerir cópias de segurança'],
+  ha_manage_updates: ['Manage updates', 'Gerir atualizações'],
+  ha_set_integration: ['Change an integration', 'Alterar uma integração'],
 };
 
-export function describeTool(toolName) {
+export function describeTool(toolName, lang = 'en') {
+  const i = /^pt\b/i.test(String(lang)) ? 1 : 0;
   if (toolName.startsWith(MCP_PREFIX)) {
-    const t = toolName.slice(MCP_PREFIX.length);
-    return NOMES[t] || annotations.get(t)?.title || t;
+    const tname = toolName.slice(MCP_PREFIX.length);
+    return NOMES[tname]?.[i] || annotations.get(tname)?.title || tname;
   }
-  const builtins = { Read: 'Ler ficheiro', Edit: 'Editar ficheiro', Write: 'Escrever ficheiro', WebSearch: 'Pesquisar na web', WebFetch: 'Abrir página web', Glob: 'Procurar ficheiros', Grep: 'Procurar texto' };
-  return builtins[toolName] || toolName;
+  const builtins = {
+    Read: ['Read file', 'Ler ficheiro'], Edit: ['Edit file', 'Editar ficheiro'], Write: ['Write file', 'Escrever ficheiro'],
+    WebSearch: ['Search the web', 'Pesquisar na web'], WebFetch: ['Open web page', 'Abrir página web'],
+    Glob: ['Find files', 'Procurar ficheiros'], Grep: ['Search text', 'Procurar texto'], ToolSearch: ['Look up tools', 'Procurar ferramentas'],
+  };
+  return builtins[toolName]?.[i] || toolName;
 }
 
 // --- Cliente MCP mínimo (Streamable HTTP) só para ler a lista de ferramentas ---

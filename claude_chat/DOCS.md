@@ -1,61 +1,61 @@
 # Claude Chat
 
-Conversa com o Claude dentro do Home Assistant. A app aparece na barra lateral ("Claude") e
-funciona também na app Companion do telemóvel. O Claude consulta e altera a tua casa através
-do servidor **ha-mcp**, e as alterações pedem a tua confirmação.
+Chat with Claude inside Home Assistant. The app shows up in the sidebar ("Claude") and also
+works in the Companion app. Claude looks up and changes your home through the **ha-mcp**
+server, and changes ask for your confirmation.
 
-## Antes de começar
+## Before you start
 
-1. Instala a app **Home Assistant MCP Server** (ha-mcp), se ainda não a tiveres.
-2. Nos registos da ha-mcp vês o endereço do servidor, com um caminho secreto
-   (`/private_...`). Dentro do HA o endereço é `http://172.30.32.1:9583/private_...`.
+1. Install the **Home Assistant MCP Server** app (ha-mcp) if you do not have it yet.
+2. Its log shows the server address with a secret path (`/private_...`). From inside Home
+   Assistant the address is `http://172.30.32.1:9583/private_...`.
+3. If you want Claude to make changes, turn off *Read Only Mode* in the ha-mcp app.
 
-## Configuração
+## Options
 
-| Opção | O que faz |
+| Option | Description |
 |---|---|
-| `mcp_url` | Endereço do ha-mcp, por exemplo `http://172.30.32.1:9583/private_xxxx`. |
-| `modelo` | Modelo das conversas novas: `opus`, `sonnet` ou `haiku`. Podes mudar em cada conversa. |
-| `modelo_assist` | Modelo usado pelo Assist do HA (voz). O `haiku` é o mais rápido. |
-| `confirmar_alteracoes` | Se ligado, o Claude pede autorização antes de mudar alguma coisa na casa. |
-| `anthropic_api_key` | Opcional. Usa uma chave de API em vez da tua subscrição (pago à parte). |
-| `token_claude` | Opcional. Token criado com `claude setup-token`, em vez de iniciar sessão na app. |
+| `mcp_url` | ha-mcp address, e.g. `http://172.30.32.1:9583/private_xxxx`. |
+| `modelo` | Model for new conversations: `opus`, `sonnet` or `haiku`. You can change it per conversation. |
+| `modelo_assist` | Model used by Home Assistant Assist (voice). `haiku` is the fastest. |
+| `idioma` | Interface and answer language: `auto` (follows Home Assistant), `en` or `pt`. |
+| `confirmar_alteracoes` | When on, Claude asks before changing anything in Home Assistant. |
+| `anthropic_api_key` | Optional. Use an API key instead of your subscription (billed separately). |
+| `token_claude` | Optional. A token created with `claude setup-token`, instead of signing in. |
 
-## Iniciar sessão
+## Signing in
 
-Abre a app → **Definições** → **Conta** → **Iniciar sessão**. Abre o link, autoriza com a tua
-conta Claude e cola o código que aparece no fim. A sessão fica guardada na app.
+Open the app → **Settings** → **Account** → **Sign in**. Open the link, authorise with your
+Claude account and paste the code shown at the end. The session is kept by the app.
 
-## Instruções e memória
+## Instructions and memory
 
-Em **Definições → Instruções e memória** escreves o que o Claude deve saber sempre (regras da
-casa, preferências). O texto fica em `/addon_configs/<id>_claude_chat/CLAUDE.md`, que também
-podes editar no File editor. Quando pedes ao Claude para memorizar ou esquecer algo, ele
-atualiza este ficheiro.
+In **Settings → Instructions and memory** you write what Claude should always know (house
+rules, preferences). The text is stored in `/addon_configs/<id>_claude_chat/CLAUDE.md`, which
+you can also edit with the File editor. When you ask Claude to remember or forget something,
+it updates this file.
 
-## Confirmações
+## Confirmations
 
-As consultas (estados, histórico, leitura de automatizações) correm sozinhas. Ações que
-alteram a casa (ligar dispositivos, criar ou apagar automatizações, reiniciar, etc.) mostram
-um cartão com **Permitir**, **Recusar** ou **Permitir tudo neste pedido**.
+Lookups (states, history, reading automations) run on their own. Actions that change your
+home (turning devices on, creating or deleting automations, restarting, etc.) show a card with
+**Allow**, **Decline** or **Allow everything in this request**.
 
-Se a ha-mcp estiver em **Read Only Mode**, o Claude só consegue consultar. Para permitir
-alterações, desliga essa opção na app ha-mcp.
+## Using it with Assist (voice)
 
-## Usar com o Assist do HA (voz)
+1. In HACS (Marketplace), add `https://github.com/candidotsa/ha-claude-chat` as a custom
+   repository of type **Integration**, install **Claude Chat** and restart Home Assistant.
+2. **Settings → Devices & services → Add integration → Claude Chat**, with the URL and token
+   shown in the app under **Settings → Connection**.
+3. **Settings → Voice assistants**: choose **Claude Chat** as the conversation agent.
 
-1. No Marketplace (HACS), adiciona este repositório como repositório personalizado do tipo
-   **Integração** e instala **Claude Chat**. Reinicia o Home Assistant.
-2. Em **Definições → Dispositivos e serviços → Adicionar integração**, escolhe **Claude Chat**
-   e preenche o URL e o token que aparecem na app em **Definições → Ligação**.
-3. Em **Definições → Assistentes de voz**, escolhe **Claude Chat** como agente de conversa.
+Through Assist, Claude only controls devices (turn on/off, adjust, run scripts, activate
+scenes). Changing configuration, unlocking locks or disarming alarms stays in the app, where
+you confirm. When `confirmar_alteracoes` is off, this limit does not apply. Assist
+conversations show up in the app history with the "Assist:" prefix.
 
-Pelo Assist o Claude só controla dispositivos (ligar, desligar, ajustar, correr scripts e
-ativar cenas). Mudar configuração, abrir fechaduras ou desarmar alarmes fica para a app, onde
-confirmas. As conversas do Assist aparecem no histórico da app.
+## Notes
 
-## Notas
-
-- As conversas ficam guardadas na app (`/data`) e entram nas cópias de segurança do HA.
-- Esta app não está ligada ao claude.ai: não vê os teus projetos nem as conversas de lá.
-- Cada pedido arranca o motor do Claude (cerca de 250 MB de RAM enquanto responde).
+- Conversations are stored in the app (`/data`) and included in Home Assistant backups.
+- The app is not connected to claude.ai: it does not see your projects or chats there.
+- Each request starts Claude's engine (about 250 MB of RAM while answering).
