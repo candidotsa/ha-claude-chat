@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="pt-PT">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Claude Chat</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='6' fill='%230b7fbf'/%3E%3Cpath d='M6 12l6-5 6 5v6H6z' fill='white'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div id="app">
+    <aside id="sidebar" aria-label="Conversas">
+      <div class="side-head">
+        <button id="btn-nova" class="btn-primary wide" type="button">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+          Nova conversa
+        </button>
+      </div>
+      <nav id="lista" class="lista"></nav>
+      <div class="side-foot">
+        <button id="btn-definicoes" class="btn-ghost wide" type="button">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
+          Definições
+        </button>
+        <div id="versao" class="versao"></div>
+      </div>
+    </aside>
+    <div id="scrim" hidden></div>
+
+    <main id="main">
+      <header id="topo">
+        <button id="btn-menu" class="icon-btn" type="button" aria-label="Conversas">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+        </button>
+        <h1 id="titulo">Claude</h1>
+        <label class="modelo">
+          <span class="sr-only">Modelo</span>
+          <select id="sel-modelo" aria-label="Modelo">
+            <option value="opus">Opus</option>
+            <option value="sonnet">Sonnet</option>
+            <option value="haiku">Haiku</option>
+          </select>
+        </label>
+      </header>
+
+      <div id="avisos"></div>
+
+      <section id="conversa" aria-live="polite">
+        <div id="mensagens"></div>
+        <div id="vazio" class="vazio">
+          <div class="vazio-icone" aria-hidden="true">
+            <svg viewBox="0 0 48 48"><path d="M8 22 24 9l16 13v16a2 2 0 0 1-2 2H10a2 2 0 0 1-2-2z"/><path d="M18 30h12M18 24h12"/></svg>
+          </div>
+          <h2>Olá! Em que posso ajudar na casa?</h2>
+          <p>Pergunta pelo estado de qualquer coisa, pede alterações em automatizações ou diz-me o que devo memorizar.</p>
+          <div class="sugestoes">
+            <button type="button" class="chip">Que luzes estão acesas?</button>
+            <button type="button" class="chip">Há algum dispositivo indisponível?</button>
+            <button type="button" class="chip">Que automatizações correram na última hora?</button>
+            <button type="button" class="chip">Resume o consumo de energia de hoje</button>
+          </div>
+        </div>
+      </section>
+
+      <form id="compositor" autocomplete="off">
+        <div class="caixa">
+          <textarea id="entrada" rows="1" placeholder="Escreve uma mensagem…" aria-label="Mensagem"></textarea>
+          <button id="btn-enviar" class="send" type="submit" aria-label="Enviar">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+          </button>
+          <button id="btn-parar" class="send stop" type="button" aria-label="Parar" hidden>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="1.5"/></svg>
+          </button>
+        </div>
+        <p class="nota">O Claude pode enganar-se. As alterações à casa pedem a tua confirmação.</p>
+      </form>
+    </main>
+  </div>
+
+  <dialog id="dlg">
+    <form method="dialog" class="dlg-head">
+      <h2>Definições</h2>
+      <button class="icon-btn" value="fechar" aria-label="Fechar">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+      </button>
+    </form>
+    <div class="tabs" role="tablist">
+      <button type="button" role="tab" data-tab="conta" class="tab ativo">Conta</button>
+      <button type="button" role="tab" data-tab="instrucoes" class="tab">Instruções e memória</button>
+      <button type="button" role="tab" data-tab="sobre" class="tab">Ligação</button>
+    </div>
+
+    <section class="painel" data-painel="conta">
+      <div id="conta-estado" class="estado-linha">A verificar…</div>
+      <div id="login-passos" hidden>
+        <ol class="passos">
+          <li>Abre o link e autoriza com a tua conta Claude:<br><a id="login-link" href="#" target="_blank" rel="noopener">Abrir página de autorização</a></li>
+          <li>Copia o código que aparece no fim e cola-o aqui:</li>
+        </ol>
+        <div class="linha">
+          <input id="login-codigo" type="text" placeholder="Código de autorização" autocomplete="off" spellcheck="false">
+          <button id="btn-login-codigo" type="button" class="btn-primary">Concluir</button>
+        </div>
+      </div>
+      <p id="login-msg" class="msg"></p>
+      <div class="linha">
+        <button id="btn-login" type="button" class="btn-primary">Iniciar sessão</button>
+        <button id="btn-logout" type="button" class="btn-ghost" hidden>Terminar sessão</button>
+      </div>
+      <p class="ajuda">A app usa a tua subscrição Claude. Em alternativa, podes pôr uma chave de API ou um token nas opções da app no Home Assistant.</p>
+    </section>
+
+    <section class="painel" data-painel="instrucoes" hidden>
+      <p class="ajuda">O que o Claude deve saber sempre: regras da casa, preferências, nomes de dispositivos. O Claude também atualiza este texto quando lhe pedes para memorizar ou esquecer algo.</p>
+      <textarea id="instrucoes" spellcheck="false" rows="16"></textarea>
+      <div class="linha entre">
+        <span id="instr-caminho" class="ajuda mono"></span>
+        <button id="btn-instr-guardar" type="button" class="btn-primary">Guardar</button>
+      </div>
+      <p id="instr-msg" class="msg"></p>
+    </section>
+
+    <section class="painel" data-painel="sobre" hidden>
+      <div id="sobre"></div>
+      <div class="linha">
+        <button id="btn-testar" type="button" class="btn-ghost">Testar ligação</button>
+      </div>
+    </section>
+  </dialog>
+
+  <script src="vendor/marked.umd.js"></script>
+  <script src="vendor/purify.min.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

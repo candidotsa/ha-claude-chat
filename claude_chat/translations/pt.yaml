@@ -1,0 +1,18 @@
+configuration:
+  mcp_url:
+    name: URL do servidor ha-mcp
+    description: >-
+      Endereço do servidor ha-mcp com o caminho secreto, por exemplo
+      http://172.30.32.1:9583/private_xxxx (vês o caminho nos registos da app ha-mcp).
+  modelo:
+    name: Modelo por omissão
+    description: Modelo usado nas conversas novas. Podes mudar em cada conversa.
+  confirmar_alteracoes:
+    name: Confirmar alterações
+    description: Pede a tua confirmação antes de o Claude alterar alguma coisa no Home Assistant.
+  anthropic_api_key:
+    name: Chave de API da Anthropic (opcional)
+    description: Só se não quiseres usar a tua subscrição Claude. É paga à parte, por utilização.
+  token_claude:
+    name: Token Claude (opcional)
+    description: Token de longa duração criado com "claude setup-token". Alternativa ao início de sessão na app.
