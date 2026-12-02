@@ -82,7 +82,8 @@ class ClaudeChatUIView(HomeAssistantView):
     url = UI_URL + "/{token}/{path:.*}"
     name = "api:claude_chat:ui"
     requires_auth = False
-    max_body_size = 4 * 1024 * 1024
+    # Attachments (photos, PDFs) go through here too.
+    max_body_size = 25 * 1024 * 1024
 
     def __init__(self, hass: HomeAssistant) -> None:
         self.hass = hass
@@ -105,6 +106,8 @@ class ClaudeChatUIView(HomeAssistantView):
         body = await request.read()
         if body and request.headers.get("Content-Type"):
             headers["Content-Type"] = request.headers["Content-Type"]
+        if request.headers.get("X-File-Name"):
+            headers["X-File-Name"] = request.headers["X-File-Name"]
         client = async_get_clientsession(self.hass)
         try:
             async with client.request(

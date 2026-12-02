@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.5.0
+
+- **Attachments**: send photos, PDFs and text files (txt, csv, json, yaml, logs…) with a message,
+  using the paperclip button, pasting (Ctrl+V) or dragging them into the chat. On the phone the
+  button opens the camera or the gallery.
+- Photos are reduced in the browser before upload (up to 1568 px), so they are quick to send.
+- Attachments show in the conversation and are deleted with it. Each user only sees their own.
+
 ## 0.4.1
 
 - Fix: the panel for every user opened with a very small height, cutting the chat.

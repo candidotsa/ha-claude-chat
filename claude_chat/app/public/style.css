@@ -204,9 +204,35 @@ button { font: inherit; color: inherit; cursor: pointer; }
 /* ---------- compositor ---------- */
 #compositor { padding: 8px 14px calc(10px + env(safe-area-inset-bottom)); }
 .caixa {
-  max-width: 800px; margin: 0 auto; display: flex; align-items: flex-end; gap: 8px;
-  background: var(--panel); border: 1px solid var(--line); border-radius: 18px; padding: 8px 8px 8px 14px; box-shadow: var(--shadow);
+  max-width: 800px; margin: 0 auto; display: flex; flex-direction: column; gap: 6px;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 18px; padding: 8px 8px 8px 6px; box-shadow: var(--shadow);
 }
+.linha-entrada { display: flex; align-items: flex-end; gap: 6px; }
+.anexar { color: var(--muted); padding: 7px; }
+.anexar:hover { color: var(--accent); }
+.anexos-lista { display: flex; flex-wrap: wrap; gap: 8px; padding: 4px 6px 2px; }
+.anexo { position: relative; display: flex; align-items: center; gap: 8px; border: 1px solid var(--line); border-radius: 12px;
+  background: var(--bg); padding: 6px 28px 6px 8px; font-size: 13px; max-width: 240px; min-height: 44px; }
+.anexo.img { padding: 0; width: 64px; height: 64px; overflow: hidden; }
+.anexo.img img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.anexo .nome-f { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.anexo .tir { position: absolute; top: 3px; right: 3px; width: 22px; height: 22px; border-radius: 50%; border: 0;
+  background: rgba(0,0,0,.55); color: #fff; font-size: 14px; line-height: 22px; padding: 0; text-align: center; }
+.anexo.erro { border-color: var(--err); color: var(--err); }
+.anexo .spin { position: absolute; left: 50%; top: 50%; margin: -6px 0 0 -6px; }
+.anexo.img.a-enviar img { opacity: .45; }
+.largar { position: absolute; inset: 0; z-index: 30; display: flex; align-items: center; justify-content: center;
+  background: color-mix(in srgb, var(--accent) 12%, transparent); border: 2px dashed var(--accent); border-radius: 16px; margin: 8px;
+  font-weight: 650; color: var(--accent); pointer-events: none; }
+#main { position: relative; }
+.msg-user .anexos-msg { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; margin-bottom: 6px; }
+.msg-user.so-anexos { background: transparent; padding: 0; }
+.anexos-msg a.foto { display: block; width: 160px; max-width: 45vw; border-radius: 12px; overflow: hidden; border: 1px solid var(--line); }
+.anexos-msg a.foto img { width: 100%; display: block; }
+.anexos-msg a.ficheiro { display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; border-radius: 10px;
+  background: var(--panel); border: 1px solid var(--line); color: var(--text); text-decoration: none; font-size: 13px; max-width: 240px; }
+.anexos-msg a.ficheiro span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.anexos-msg svg, .anexo svg { width: 18px; height: 18px; flex: none; }
 .caixa:focus-within { border-color: color-mix(in srgb, var(--accent) 60%, var(--line)); }
 #entrada {
   flex: 1; border: 0; outline: 0; resize: none; background: transparent; color: var(--text);

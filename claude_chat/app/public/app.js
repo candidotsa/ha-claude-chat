@@ -40,6 +40,8 @@
       saved: 'Saved. It applies from the next message.', testing: 'Testing…',
       busy: 'A request is already running in this conversation.', empty: 'Empty message.',
       ha_menu: 'Home Assistant menu',
+      attach: 'Attach photos or files', drop_here: 'Drop files to attach', remove: 'Remove',
+      up_unsupported: 'File type not supported: {n}. You can attach photos, PDFs and text files.', up_too_big: '{n} is too large.', up_failed: 'Could not attach {n}.',
       not_admin: 'You are not a Home Assistant administrator: you can ask Claude about the home and control devices. Changing configuration and the account is only for administrators.',
     },
     pt: {
@@ -78,6 +80,8 @@
       saved: 'Guardado. Vale a partir da próxima mensagem.', testing: 'A testar…',
       busy: 'Já há um pedido em curso nesta conversa.', empty: 'Mensagem vazia.',
       ha_menu: 'Menu do Home Assistant',
+      attach: 'Anexar fotos ou ficheiros', drop_here: 'Larga os ficheiros para anexar', remove: 'Remover',
+      up_unsupported: 'Tipo de ficheiro não suportado: {n}. Podes anexar fotos, PDFs e ficheiros de texto.', up_too_big: '{n} é demasiado grande.', up_failed: 'Não consegui anexar {n}.',
       not_admin: 'Não és administrador do Home Assistant: podes perguntar ao Claude sobre a casa e controlar dispositivos. Alterar configuração e a conta fica só para administradores.',
     },
   };
@@ -128,12 +132,13 @@
 
   const S = {
     convId: null, conv: null, lista: [], running: new Set(), estado: null, modeloNovo: null,
-    ws: null, wsOpen: false, retry: 1000, refSeq: 0,
+    ws: null, wsOpen: false, retry: 1000, refSeq: 0, anexos: [],
   };
 
   const ICON = {
     tool: '<svg viewBox="0 0 24 24"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.4-.6-.6-2.4z"/></svg>',
     trash: '<svg viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg>',
+    file: '<svg viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg>',
   };
 
   // ---------------- API ----------------
@@ -439,10 +444,37 @@
   function renderItem(it) {
     let node;
     switch (it.type) {
-      case 'user':
-        node = el('div', 'msg-user');
-        node.textContent = it.text;
+      case 'user': {
+        node = el('div', `msg-user${it.text ? '' : ' so-anexos'}`);
+        if (it.anexos && it.anexos.length) {
+          const box = el('div', 'anexos-msg');
+          for (const a of it.anexos) {
+            const url = `${base}api/anexos/${a.id}`;
+            if (a.kind === 'image') {
+              const link = el('a', 'foto');
+              link.href = url;
+              link.target = '_blank';
+              link.rel = 'noopener';
+              const img = el('img');
+              img.src = url;
+              img.alt = a.nome;
+              img.loading = 'lazy';
+              link.append(img);
+              box.append(link);
+            } else {
+              const link = el('a', 'ficheiro', ICON.file);
+              link.href = url;
+              link.target = '_blank';
+              link.rel = 'noopener';
+              link.append(el('span', null, esc(a.nome)));
+              box.append(link);
+            }
+          }
+          node.append(box);
+        }
+        if (it.text) node.append(document.createTextNode(it.text));
         break;
+      }
       case 'texto':
         node = el('div', `msg-texto${it.final ? '' : ' cursor'}`, md(it.text));
         break;
@@ -564,25 +596,159 @@
   }
   function updateComposer() {
     const running = Boolean(S.convId && S.running.has(S.convId));
+    const prontos = S.anexos.filter((a) => a.meta).length;
+    const aEnviar = S.anexos.some((a) => a.estado === 'a_enviar');
     $('#btn-enviar').hidden = running;
     $('#btn-parar').hidden = !running;
-    $('#btn-enviar').disabled = !entrada.value.trim();
+    $('#btn-enviar').disabled = aEnviar || (!entrada.value.trim() && !prontos);
   }
   function enviar(texto) {
     const tx = (texto ?? entrada.value).trim();
-    if (!tx) return;
+    const ids = S.anexos.filter((a) => a.meta).map((a) => a.meta.id);
+    if (!tx && !ids.length) return;
+    if (S.anexos.some((a) => a.estado === 'a_enviar')) return;
     if (S.convId && S.running.has(S.convId)) return;
     const modelo = $('#sel-modelo').value;
-    const ok = wsSend({ t: 'enviar', conv: S.convId, texto: tx, modelo, lang: LANG_TAG, ref: ++S.refSeq });
+    const ok = wsSend({ t: 'enviar', conv: S.convId, texto: tx, anexos: ids, modelo, lang: LANG_TAG, ref: ++S.refSeq });
     if (!ok) {
       toastErro(tr('no_conn'));
       return;
     }
     entrada.value = '';
+    limparAnexos();
     autosize();
     updateComposer();
     $('#vazio').hidden = true;
   }
+
+  // ---------------- attachments ----------------
+  // Photos are reduced in the browser (Claude works best up to ~1568 px) before upload.
+  async function reduzirImagem(file) {
+    if (!/^image\//.test(file.type) || file.type === 'image/gif') return file;
+    try {
+      const bmp = await createImageBitmap(file);
+      const max = 1568;
+      const scale = Math.min(1, max / Math.max(bmp.width, bmp.height));
+      if (scale === 1 && file.size < 1500000 && /^image\/(jpeg|png|webp)$/.test(file.type)) return file;
+      const c = document.createElement('canvas');
+      c.width = Math.round(bmp.width * scale);
+      c.height = Math.round(bmp.height * scale);
+      c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+      const blob = await new Promise((r) => c.toBlob(r, 'image/jpeg', 0.85));
+      if (!blob) return file;
+      return new File([blob], `${file.name.replace(/\.[^.]+$/, '') || 'foto'}.jpg`, { type: 'image/jpeg' });
+    } catch {
+      return file;
+    }
+  }
+
+  async function adicionarFicheiros(lista) {
+    for (const original of Array.from(lista || []).slice(0, 10)) {
+      const a = { tmp: Math.random().toString(36).slice(2), nome: original.name || 'foto.jpg', estado: 'a_enviar', meta: null, preview: null };
+      if (/^image\//.test(original.type)) a.preview = URL.createObjectURL(original);
+      S.anexos.push(a);
+      renderAnexos();
+      updateComposer();
+      try {
+        const file = await reduzirImagem(original);
+        const r = await fetch(`${base}api/anexos`, {
+          method: 'POST',
+          headers: { 'Content-Type': file.type || 'application/octet-stream', 'X-File-Name': encodeURIComponent(file.name || a.nome) },
+          body: file,
+        });
+        const j = await r.json().catch(() => ({}));
+        if (r.status === 401 && EMBED) toParent('claude-chat:reauth');
+        if (!r.ok) {
+          const key = j.erro === 'unsupported' ? 'up_unsupported' : j.erro === 'too_big' ? 'up_too_big' : 'up_failed';
+          throw new Error(tr(key, { n: a.nome }));
+        }
+        a.meta = j;
+        a.estado = 'ok';
+      } catch (e) {
+        a.estado = 'erro';
+        toastErro(e.message || tr('up_failed', { n: a.nome }));
+        setTimeout(() => removerAnexo(a.tmp), 4000);
+      }
+      renderAnexos();
+      updateComposer();
+    }
+  }
+
+  function removerAnexo(tmp) {
+    const i = S.anexos.findIndex((a) => a.tmp === tmp);
+    if (i < 0) return;
+    if (S.anexos[i].preview) URL.revokeObjectURL(S.anexos[i].preview);
+    S.anexos.splice(i, 1);
+    renderAnexos();
+    updateComposer();
+  }
+
+  function limparAnexos() {
+    for (const a of S.anexos) if (a.preview) URL.revokeObjectURL(a.preview);
+    S.anexos = [];
+    renderAnexos();
+  }
+
+  function renderAnexos() {
+    const box = $('#anexos-lista');
+    box.innerHTML = '';
+    box.hidden = !S.anexos.length;
+    for (const a of S.anexos) {
+      const chip = el('div', `anexo${a.preview ? ' img' : ''}${a.estado === 'a_enviar' ? ' a-enviar' : ''}${a.estado === 'erro' ? ' erro' : ''}`);
+      chip.title = a.nome;
+      if (a.preview) {
+        const img = el('img');
+        img.src = a.preview;
+        img.alt = a.nome;
+        chip.append(img);
+      } else {
+        chip.innerHTML = ICON.file;
+        chip.append(el('span', 'nome-f', esc(a.nome)));
+      }
+      if (a.estado === 'a_enviar') chip.append(el('span', 'spin'));
+      const x = el('button', 'tir', '×');
+      x.type = 'button';
+      x.setAttribute('aria-label', tr('remove'));
+      x.addEventListener('click', () => removerAnexo(a.tmp));
+      chip.append(x);
+      box.append(chip);
+    }
+  }
+
+  $('#btn-anexar').addEventListener('click', () => $('#ficheiros').click());
+  $('#ficheiros').addEventListener('change', (e) => {
+    adicionarFicheiros(e.target.files);
+    e.target.value = '';
+  });
+  entrada.addEventListener('paste', (e) => {
+    const fs = e.clipboardData && e.clipboardData.files;
+    if (fs && fs.length) {
+      e.preventDefault();
+      adicionarFicheiros(fs);
+    }
+  });
+  let arrastos = 0;
+  const principal = $('#main');
+  principal.addEventListener('dragenter', (e) => {
+    if (!e.dataTransfer || !Array.from(e.dataTransfer.types || []).includes('Files')) return;
+    arrastos += 1;
+    $('#largar').hidden = false;
+  });
+  principal.addEventListener('dragleave', () => {
+    arrastos = Math.max(0, arrastos - 1);
+    if (!arrastos) $('#largar').hidden = true;
+  });
+  principal.addEventListener('dragover', (e) => {
+    if (e.dataTransfer && Array.from(e.dataTransfer.types || []).includes('Files')) e.preventDefault();
+  });
+  principal.addEventListener('drop', (e) => {
+    arrastos = 0;
+    $('#largar').hidden = true;
+    if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length) {
+      e.preventDefault();
+      adicionarFicheiros(e.dataTransfer.files);
+    }
+  });
   entrada.addEventListener('input', () => {
     autosize();
     updateComposer();

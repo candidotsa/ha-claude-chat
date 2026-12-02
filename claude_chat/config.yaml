@@ -1,6 +1,6 @@
 # Claude Chat for Home Assistant — created by AI (Claude)
 name: Claude Chat
-version: "0.4.1"
+version: "0.5.0"
 slug: claude_chat
 description: Chat with Claude inside Home Assistant, with access to your home through ha-mcp
 url: https://github.com/candidotsa/ha-claude-chat

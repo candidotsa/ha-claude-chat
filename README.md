@@ -23,6 +23,8 @@ before changing anything.
 - **Assist integration**: the HA conversation dialog and voice pipelines can use Claude Chat
   as their conversation agent, with short spoken-style answers. Through Assist, Claude only
   controls devices; configuration changes, unlocking and disarming stay in the app.
+- **Photos, PDFs and text files** as attachments (paperclip, paste or drag and drop; camera on
+  the phone).
 - Conversation history and model choice (Opus, Sonnet, Haiku) per conversation.
 - An **instructions and memory** file that Claude always reads and updates when you ask it to
   remember or forget something.

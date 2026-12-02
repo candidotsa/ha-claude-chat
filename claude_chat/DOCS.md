@@ -35,6 +35,13 @@ rules, preferences). The text is stored in `/addon_configs/<id>_claude_chat/CLAU
 you can also edit with the File editor. When you ask Claude to remember or forget something,
 it updates this file.
 
+## Attachments
+
+Use the paperclip next to the message box, paste an image (Ctrl+V) or drag files into the chat.
+Photos (JPEG, PNG, WebP, GIF), PDFs (up to 20 MB) and text files (txt, csv, json, yaml, logs,
+up to 512 KB) are supported. Photos are reduced in the browser before upload. Attachments are
+stored in the app (`/data/anexos`) and deleted together with their conversation.
+
 ## Confirmations
 
 Lookups (states, history, reading automations) run on their own. Actions that change your

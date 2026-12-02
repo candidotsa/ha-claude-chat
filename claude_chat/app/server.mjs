@@ -9,6 +9,7 @@ import { WebSocketServer } from 'ws';
 import { DEV, IDIOMAS, INSTR_FILE, MODELOS, PORT, VERSION, checkAssistToken, ensureDirs, getAssistToken, loadOptions, log } from './lib/config.mjs';
 import { resolveLang } from './lib/i18n.mjs';
 import { deleteConv, listConvs, saveConv } from './lib/store.mjs';
+import { MAX_UPLOAD, cleanupUnused, deleteAnexo, getAnexo, publicMeta, readAnexo, saveAnexo } from './lib/anexos.mjs';
 import { ChatManager, ensureInstructions, readInstructions, writeInstructions } from './lib/agent.mjs';
 import { mcpStatus, refreshToolAnnotations } from './lib/permissions.mjs';
 import { authStatus, loginCode, loginStart, logout } from './lib/auth.mjs';
@@ -128,6 +129,27 @@ function readBody(req, limit = 1024 * 1024) {
   });
 }
 
+function readRaw(req, limit) {
+  return new Promise((resolve, reject) => {
+    let size = 0;
+    const chunks = [];
+    req.on('data', (c) => {
+      size += c.length;
+      if (size > limit) {
+        reject(Object.assign(new Error('too_big'), { code: 413 }));
+        req.destroy();
+      } else chunks.push(c);
+    });
+    req.on('end', () => resolve(Buffer.concat(chunks)));
+    req.on('error', reject);
+  });
+}
+
+function canSeeAnexo(user, meta) {
+  if (!user || !meta) return false;
+  return meta.owner ? meta.owner === user.id : user.admin;
+}
+
 function serveFile(res, file) {
   fs.readFile(file, (err, data) => {
     if (err) {
@@ -178,6 +200,7 @@ async function api(req, res, p, url, user) {
     }
     if (m === 'DELETE') {
       chat.stop(id);
+      for (const it of chat.getConv(id)?.items || []) for (const a of it.anexos || []) deleteAnexo(a.id);
       deleteConv(id);
       broadcast({ t: 'lista_alterada' }, null);
       return json(res, 200, { ok: true });
@@ -192,6 +215,37 @@ async function api(req, res, p, url, user) {
       broadcast({ t: 'lista_alterada' }, null);
       return json(res, 200, { ok: true });
     }
+  }
+
+  // --- attachments ---
+  if (p === 'api/anexos' && m === 'POST') {
+    let buf;
+    try {
+      buf = await readRaw(req, MAX_UPLOAD);
+    } catch (e) {
+      return json(res, e.code || 400, { erro: e.message });
+    }
+    const r = saveAnexo({
+      buf,
+      nome: safeDecode(req.headers['x-file-name'] || 'file'),
+      tipo: req.headers['content-type'],
+      owner: user.id,
+    });
+    if (r.error) return json(res, r.error === 'too_big' ? 413 : 415, { erro: r.error });
+    return json(res, 200, publicMeta(r.meta));
+  }
+  mm = p.match(/^api\/anexos\/([a-f0-9]{32})$/);
+  if (mm && m === 'GET') {
+    const meta = getAnexo(mm[1]);
+    if (!canSeeAnexo(user, meta)) return json(res, 404, { erro: 'not found' });
+    const type = meta.kind === 'text' ? 'text/plain; charset=utf-8' : meta.tipo;
+    res.writeHead(200, {
+      'Content-Type': type,
+      'Content-Disposition': `inline; filename*=UTF-8''${encodeURIComponent(meta.nome)}`,
+      'Cache-Control': 'private, max-age=86400',
+      'X-Content-Type-Options': 'nosniff',
+    });
+    return res.end(readAnexo(meta.id));
   }
 
   if (p === 'api/assist/token' && m === 'GET') {
@@ -314,7 +368,10 @@ wss.on('connection', (ws) => {
           break;
         }
         case 'enviar': {
-          const id = await chat.send(msg.conv || null, msg.texto, msg.modelo, msg.lang, ws.user);
+          const anexos = (Array.isArray(msg.anexos) ? msg.anexos : []).slice(0, 10)
+            .map((a) => getAnexo(a))
+            .filter((meta) => canSeeAnexo(ws.user, meta));
+          const id = await chat.send(msg.conv || null, msg.texto, msg.modelo, msg.lang, ws.user, anexos);
           ws.viewing = id;
           send(ws, { t: 'enviado', ref: msg.ref, conv: id });
           if (!msg.conv) send(ws, { t: 'conversa', conv: chat.snapshot(id) });
@@ -353,6 +410,9 @@ setInterval(() => {
     }
   }
 }, 30000);
+
+cleanupUnused();
+setInterval(() => cleanupUnused(), 6 * 3600 * 1000);
 
 server.listen(PORT, () => {
   const opts = loadOptions();

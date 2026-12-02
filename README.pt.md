@@ -22,6 +22,8 @@ alguma coisa.
   o Claude Chat como agente de conversa, com respostas curtas próprias para voz. Pelo Assist o
   Claude só controla dispositivos; mudar configuração, abrir fechaduras e desarmar alarmes
   fica para a app.
+- **Fotos, PDFs e ficheiros de texto** como anexos (clipe, colar ou arrastar; câmara no
+  telemóvel).
 - Histórico de conversas e escolha do modelo (Opus, Sonnet, Haiku) em cada conversa.
 - Ficheiro de **instruções e memória** que o Claude lê sempre e atualiza quando lhe pedes.
 - Início de sessão com a tua **subscrição Claude** dentro da app, ou chave de API.

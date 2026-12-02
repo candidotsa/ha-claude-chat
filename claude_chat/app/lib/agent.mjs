@@ -8,6 +8,7 @@ import { CONFIG_DIR, INSTR_FILE, VERSION, loadOptions, log } from './config.mjs'
 import { newConv, loadConv, saveConv, uid } from './store.mjs';
 import { MCP_NAME, assistPermite, classify, describeTool, mcpStatus, refreshToolAnnotations } from './permissions.mjs';
 import { answerLanguage, resolveLang, t, uiLang } from './i18n.mjs';
+import { contentBlocks, markUsed, publicMeta } from './anexos.mjs';
 
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 
@@ -220,7 +221,7 @@ export class ChatManager {
     this.broadcast({ t: 'lista_alterada' }, null);
   }
 
-  async send(convId, text, model, requestedLang, user = null) {
+  async send(convId, text, model, requestedLang, user = null, anexos = []) {
     const opts = loadOptions();
     const lang = resolveLang(opts.idioma, requestedLang);
     ensureInstructions(lang);
@@ -230,12 +231,15 @@ export class ChatManager {
     if (model) conv.model = model;
     conv.lang = lang;
     const clean = String(text || '').trim();
-    if (!clean) throw new Error('empty');
-    if (!conv.title || conv.title === 'Nova conversa') conv.title = clean.replace(/\s+/g, ' ').slice(0, 60);
-    this.addItem(conv, { type: 'user', text: clean });
+    if (!clean && !anexos.length) throw new Error('empty');
+    if (!conv.title || conv.title === 'Nova conversa') conv.title = (clean || anexos[0].nome).replace(/\s+/g, ' ').slice(0, 60);
+    const item = { type: 'user', text: clean };
+    if (anexos.length) item.anexos = anexos.map(publicMeta);
+    this.addItem(conv, item);
+    for (const a of anexos) markUsed(a.id);
     saveConv(conv);
     this.broadcast({ t: 'lista_alterada' }, null);
-    this.run(conv, clean, opts, 'app', user).catch((e) => log('unexpected error in request:', e));
+    this.run(conv, clean, opts, 'app', user, anexos).catch((e) => log('unexpected error in request:', e));
     return conv.id;
   }
 
@@ -343,7 +347,7 @@ export class ChatManager {
     return ok ? { behavior: 'allow', updatedInput: input } : { behavior: 'deny', message: t(lang, 'user_declined') };
   }
 
-  async run(conv, text, opts, modo = 'app', user = null) {
+  async run(conv, text, opts, modo = 'app', user = null, anexos = []) {
     const abort = new AbortController();
     const restrito = !(user && user.admin);
     const run = { conv, abort, modo, user, restrito, approvals: new Map(), allowAll: false, stopped: false, blocks: new Map(), msgId: null, q: null, warned: false };
@@ -368,8 +372,16 @@ export class ChatManager {
 
     try {
       const query = await getQuery();
+      // With attachments the message goes as content blocks (images, PDFs, text files).
+      let prompt = text;
+      if (anexos.length) {
+        const message = { type: 'user', message: { role: 'user', content: contentBlocks(text, anexos) }, parent_tool_use_id: null };
+        prompt = (async function* one() {
+          yield message;
+        })();
+      }
       const q = query({
-        prompt: text,
+        prompt,
         options: {
           model: conv.model || opts.modelo,
           cwd: CONFIG_DIR,

@@ -3,10 +3,18 @@ import crypto from 'node:crypto';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-export function query({ prompt, options }) {
+export function query({ prompt: rawPrompt, options }) {
+  let prompt = rawPrompt;
   const session = options.resume || crypto.randomUUID();
   let interrupted = false;
   async function* gen() {
+    if (typeof prompt !== 'string') {
+      for await (const m of rawPrompt) {
+        const c = m.message.content;
+        prompt = `${c.filter((b) => b.type === 'text').map((b) => b.text).pop()} [${c.filter((b) => b.type !== 'text' || b.text.startsWith('<attached_file')).map((b) => b.type).join(', ')}]`;
+        break;
+      }
+    }
     yield { type: 'system', subtype: 'init', session_id: session, mcp_servers: [{ name: 'ha', status: options.mcpServers?.ha ? 'connected' : 'failed' }], parent_tool_use_id: null };
     const say = async function* (msgId, text) {
       yield { type: 'stream_event', parent_tool_use_id: null, event: { type: 'message_start', message: { id: msgId } } };
