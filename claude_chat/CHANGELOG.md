@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.1
+
+- Fix: the panel for every user opened with a very small height, cutting the chat.
+
 ## 0.4.0
 
 - **Panel for every Home Assistant user.** App panels are admin-only in Home Assistant, so the

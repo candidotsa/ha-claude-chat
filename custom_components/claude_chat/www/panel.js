@@ -30,11 +30,14 @@ class ClaudeChatPanel extends HTMLElement {
   }
 
   _render() {
+    // Home Assistant does not give custom panels a fixed height, so take the full
+    // viewport height ourselves (custom panels have no HA toolbar above them).
     this.style.display = 'block';
-    this.style.height = '100%';
+    this.style.height = '100vh';
+    this.style.height = '100dvh';
     this.innerHTML = `
       <style>
-        claude-chat-panel .wrap { position: relative; width: 100%; height: 100%; background: var(--primary-background-color); }
+        claude-chat-panel .wrap { position: relative; width: 100%; height: 100vh; height: 100dvh; overflow: hidden; background: var(--primary-background-color); }
         claude-chat-panel iframe { border: 0; width: 100%; height: 100%; display: block; }
         claude-chat-panel .msg { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
           padding: 24px; text-align: center; color: var(--primary-text-color); font-family: var(--paper-font-body1_-_font-family, sans-serif); }
