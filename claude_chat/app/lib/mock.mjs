@@ -31,6 +31,12 @@ export function query({ prompt, options }) {
     const p2 = await options.canUseTool(t2.name, t2.input, { toolUseID: t2.id, signal: options.abortController.signal });
     if (interrupted) return;
     yield { type: 'user', parent_tool_use_id: null, message: { content: [{ type: 'tool_result', tool_use_id: t2.id, content: p2.behavior === 'allow' ? 'ok' : p2.message, is_error: p2.behavior !== 'allow' }] } };
+    if (/automat/i.test(prompt)) {
+      const t3 = { id: 'toolu_c' + Date.now(), name: 'mcp__ha__ha_config_set_automation', input: { identifier: 'automation.teste', config: { alias: 'Teste' } } };
+      yield { type: 'assistant', parent_tool_use_id: null, message: { id: 'msg_5', content: [{ type: 'tool_use', ...t3 }] } };
+      const p3 = await options.canUseTool(t3.name, t3.input, { toolUseID: t3.id, signal: options.abortController.signal });
+      yield { type: 'user', parent_tool_use_id: null, message: { content: [{ type: 'tool_result', tool_use_id: t3.id, content: p3.behavior === 'allow' ? 'ok' : p3.message, is_error: p3.behavior !== 'allow' }] } };
+    }
     yield* say('msg_4', p2.behavior === 'allow' ? 'Pronto, liguei a luz da sala.' : 'Não liguei a luz, como pediste.');
     yield { type: 'result', subtype: 'success', is_error: false, result: 'ok', session_id: session, duration_ms: 1234, total_cost_usd: 0.01 };
   }

@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.4.0
+
+- **Panel for every Home Assistant user.** App panels are admin-only in Home Assistant, so the
+  Claude Chat integration now adds its own "Claude" sidebar panel, visible to all users
+  (also in the Companion app). It loads the app through Home Assistant, which tells the app
+  who is using it.
+- Each user has their own conversations; administrators do not see other users' chats.
+- Users who are not administrators can ask about the home and control devices, but cannot
+  change configuration, unlock locks, disarm alarms, edit the instructions file or the account.
+- Assist passes the speaking user too; voice satellites without a user are treated as
+  non-administrators.
+- Fix: a typing cursor could stay at the end of an answer.
+
 ## 0.3.0
 
 - Interface in English and Portuguese, chosen automatically from Home Assistant (or the

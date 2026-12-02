@@ -28,6 +28,9 @@ before changing anything.
   remember or forget something.
 - Sign in with your **Claude subscription** inside the app, or use an API key.
 - Interface in **English and Portuguese**; Claude answers in your Home Assistant language.
+- **For the whole household**: the integration adds a "Claude" panel for every Home Assistant
+  user (app panels are admin-only). Each person has their own conversations; users who are not
+  administrators can ask and control devices, but not change configuration.
 
 ## Requirements
 
@@ -54,7 +57,7 @@ before changing anything.
 4. Open **Claude** in the sidebar → **Settings → Account → Sign in**. Open the link, authorise
    with your Claude account and paste the code shown at the end.
 
-### 2. The Assist integration (optional)
+### 2. The integration: panel for every user and Assist (optional)
 
 [![Open in HACS](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=candidotsa&repository=ha-claude-chat&category=integration)
 
@@ -62,7 +65,9 @@ before changing anything.
    **Integration**, install **Claude Chat** and restart Home Assistant.
 2. **Settings → Devices & services → Add integration → Claude Chat**. Use the URL and token
    shown in the app under **Settings → Connection**.
-3. **Settings → Voice assistants**: pick **Claude Chat** as the conversation agent. Keep
+3. A **Claude** panel now shows in the sidebar for every user. Administrators can turn off
+   *Show in sidebar* on the app page, to keep a single entry.
+4. **Settings → Voice assistants**: pick **Claude Chat** as the conversation agent. Keep
    *Prefer handling commands locally* on, so simple commands stay instant.
 
 ## Configuration
@@ -85,9 +90,11 @@ ha-mcp server attached. Read-only tools run on their own; tools that change some
 through a confirmation card in the interface. File access is limited to the app's own config
 folder, where the instructions file lives.
 
-The Assist integration (`custom_components/claude_chat`) registers a conversation agent that
-forwards each sentence to the app over the internal network, authenticated with a token, and
-returns the answer to Home Assistant.
+The integration (`custom_components/claude_chat`) registers a conversation agent that
+forwards each Assist sentence to the app over the internal network, authenticated with a
+token. It also adds a sidebar panel for every user: Home Assistant authenticates the user,
+and the integration proxies the app's interface, telling the app who the user is and whether
+they are an administrator.
 
 ## Privacy
 

@@ -1,6 +1,6 @@
-"""Configuração da integração Claude Chat (URL e token da app).
+"""Config flow for the Claude Chat integration (app URL and token).
 
-Criado por IA (Claude) para o projeto ha-claude-chat.
+Created by AI (Claude) for the ha-claude-chat project.
 """
 
 from __future__ import annotations
@@ -11,7 +11,7 @@ from typing import Any
 
 import aiohttp
 
-try:  # Home Assistant 2026+ usa o probatio; versões anteriores o voluptuous.
+try:  # Home Assistant 2026+ uses probatio; older versions use voluptuous.
     import probatio as vol
 except ImportError:  # pragma: no cover
     import voluptuous as vol
@@ -25,7 +25,7 @@ _LOGGER = logging.getLogger(__name__)
 
 
 async def _validar(hass, url: str, token: str) -> str | None:
-    """Devolve None se a app responder, ou a chave do erro."""
+    """Return None if the app answers, otherwise the error key."""
     session = async_get_clientsession(hass)
     try:
         async with asyncio.timeout(10):
@@ -40,17 +40,17 @@ async def _validar(hass, url: str, token: str) -> str | None:
                 data = await resp.json(content_type=None)
                 return None if data.get("ok") else "cannot_connect"
     except (TimeoutError, aiohttp.ClientError) as err:
-        _LOGGER.debug("Sem ligação à app Claude Chat em %s: %s", url, err)
+        _LOGGER.debug("Claude Chat app not reachable at %s: %s", url, err)
         return "cannot_connect"
 
 
 class ClaudeChatConfigFlow(ConfigFlow, domain=DOMAIN):
-    """Fluxo de configuração."""
+    """Config flow."""
 
     VERSION = 1
 
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
-        """Pede o URL e o token da app."""
+        """Ask for the app URL and token."""
         await self.async_set_unique_id(DOMAIN)
         self._abort_if_unique_id_configured()
 

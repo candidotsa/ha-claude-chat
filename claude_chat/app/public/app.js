@@ -39,6 +39,8 @@
       auth_code_rejected: 'The code was not accepted.', auth_no_reply: 'No reply to the code.', failed: 'Failed.',
       saved: 'Saved. It applies from the next message.', testing: 'Testing…',
       busy: 'A request is already running in this conversation.', empty: 'Empty message.',
+      ha_menu: 'Home Assistant menu',
+      not_admin: 'You are not a Home Assistant administrator: you can ask Claude about the home and control devices. Changing configuration and the account is only for administrators.',
     },
     pt: {
       conversations: 'Conversas', new_chat: 'Nova conversa', settings: 'Definições', model: 'Modelo',
@@ -75,6 +77,8 @@
       auth_code_rejected: 'O código não foi aceite.', auth_no_reply: 'Sem resposta ao código.', failed: 'Falhou.',
       saved: 'Guardado. Vale a partir da próxima mensagem.', testing: 'A testar…',
       busy: 'Já há um pedido em curso nesta conversa.', empty: 'Mensagem vazia.',
+      ha_menu: 'Menu do Home Assistant',
+      not_admin: 'Não és administrador do Home Assistant: podes perguntar ao Claude sobre a casa e controlar dispositivos. Alterar configuração e a conta fica só para administradores.',
     },
   };
 
@@ -105,6 +109,10 @@
   }
 
   const base = location.pathname.endsWith('/') ? location.pathname : `${location.pathname}/`;
+  // Opened from the integration's panel (available to every HA user), not from the app's ingress.
+  const EMBED = base.includes('/api/claude_chat/ui/') && window.parent !== window;
+  if (EMBED) document.body.classList.add('embed');
+  const toParent = (type) => { try { window.parent.postMessage({ type }, location.origin); } catch { /* ignore */ } };
   const $ = (s, root = document) => root.querySelector(s);
   const el = (tag, cls, html) => {
     const e = document.createElement(tag);
@@ -136,6 +144,7 @@
       body: body ? JSON.stringify(body) : undefined,
     });
     const j = await r.json().catch(() => ({}));
+    if (r.status === 401 && EMBED) toParent('claude-chat:reauth');
     if (!r.ok) throw new Error(j.erro || r.statusText);
     return j;
   }
@@ -177,6 +186,7 @@
     };
     ws.onclose = () => {
       S.wsOpen = false;
+      if (EMBED) api('api/estado').catch(() => {});
       setBanner('ligacao', { tipo: 'erro', texto: tr('conn_lost') });
       setTimeout(connect, S.retry);
       S.retry = Math.min(S.retry * 2, 10000);
@@ -192,7 +202,6 @@
     switch (m.t) {
       case 'ola':
         S.running = new Set(m.a_correr || []);
-        $('#versao').textContent = `Claude Chat ${m.versao}`;
         renderLista();
         break;
       case 'conversa':
@@ -387,7 +396,9 @@
     raf = requestAnimationFrame(() => {
       raf = null;
       const perto = estaPertoDoFim();
-      for (const it of pendentes) {
+      for (const queued of pendentes) {
+        // The item may have been replaced by its final version meanwhile: use the current one.
+        const it = (S.conv && S.conv.items.find((x) => x.id === queued.id)) || queued;
         const node = $('#mensagens').querySelector(`[data-id="${CSS.escape(it.id)}"]`);
         if (node) {
           node.innerHTML = md(it.text);
@@ -597,6 +608,7 @@
     } else S.modeloNovo = v;
   });
   $('#btn-nova').addEventListener('click', novaConversa);
+  $('#btn-ha-menu').addEventListener('click', () => toParent('claude-chat:ha-menu'));
 
   // ---------------- menu (phone) ----------------
   function fecharMenu() {
@@ -644,9 +656,14 @@
       }
       $('.nota').textContent = tr(e.confirmar === false ? 'footnote_noconfirm' : 'footnote');
       const conta = e.conta || {};
+      const admin = e.utilizador ? e.utilizador.admin : true;
+      document.body.classList.toggle('nao-admin', !admin);
+      $('.tab[data-tab=instrucoes]').hidden = !admin;
+      $('#nao-admin').hidden = admin;
+      $('#versao').textContent = `Claude Chat ${e.versao}${e.utilizador && e.utilizador.nome ? ` · ${e.utilizador.nome}` : ''}`;
       setBanner('conta', conta.loggedIn || conta.viaOpcao ? null : {
         texto: tr('banner_login'),
-        acao: { texto: tr('login'), fn: () => abrirDefinicoes('conta') },
+        acao: admin ? { texto: tr('login'), fn: () => abrirDefinicoes('conta') } : null,
       });
       let mcp = null;
       if (!e.mcp.configurado) mcp = { tipo: 'erro', texto: tr('banner_mcp_missing') };
@@ -679,8 +696,9 @@
     } else {
       linha.innerHTML = `<span class="ponto mal"></span> ${esc(tr('acc_none'))}`;
     }
-    $('#btn-login').hidden = Boolean(c.loggedIn);
-    $('#btn-logout').hidden = !c.loggedIn;
+    const admin = S.estado?.utilizador ? S.estado.utilizador.admin : true;
+    $('#btn-login').hidden = Boolean(c.loggedIn) || !admin;
+    $('#btn-logout').hidden = !c.loggedIn || !admin;
   }
 
   function renderSobre() {
@@ -697,12 +715,12 @@
       <dt>${esc(tr('language'))}</dt><dd>${esc(!e.idioma || e.idioma === 'auto' ? `${tr('lang_auto')} (${LANG_TAG})` : e.idioma)}</dd>
       <dt>${esc(tr('confirm_changes'))}</dt><dd>${esc(tr(e.confirmar ? 'yes' : 'no'))}</dd>
     </dl>
-    <div class="assist-bloco">
+    <div class="assist-bloco" ${e.utilizador && !e.utilizador.admin ? 'hidden' : ''}>
       <h3>${esc(tr('assist_title'))}</h3>
       <p class="ajuda">${tr('assist_help')}</p>
       <dl class="tabela-estado" id="assist-dados"><dt>${esc(tr('url'))}</dt><dd>…</dd><dt>${esc(tr('token'))}</dt><dd>…</dd></dl>
     </div>`;
-    loadAssistInfo();
+    if (!e.utilizador || e.utilizador.admin) loadAssistInfo();
   }
 
   async function loadAssistInfo() {
@@ -760,6 +778,7 @@
     await loadEstado();
     renderConta();
     renderSobre();
+    if (S.estado?.utilizador && !S.estado.utilizador.admin) return;
     try {
       const r = await api(`api/instrucoes?lang=${encodeURIComponent(LANG_TAG)}`);
       $('#instrucoes').value = r.texto;

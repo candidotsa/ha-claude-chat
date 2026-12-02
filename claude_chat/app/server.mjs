@@ -20,21 +20,73 @@ const VENDOR = {
   'purify.min.js': path.join(ROOT, 'node_modules/dompurify/dist/purify.min.js'),
 };
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.json': 'application/json' };
-// Só o proxy de ingress do Supervisor pode falar com a app.
+// Supervisor ingress proxy (admins only). The integration panel comes from HA Core with the app token.
 const INGRESS_IP = '172.30.32.2';
 
 ensureDirs();
 getAssistToken();
 
-// ---------------- WebSocket / difusão ----------------
+// ---------------- users ----------------
+function safeDecode(v) {
+  try {
+    return decodeURIComponent(String(v || ''));
+  } catch {
+    return String(v || '');
+  }
+}
+
+function fromIngress(req) {
+  const ip = (req.socket.remoteAddress || '').replace(/^::ffff:/, '');
+  return ip === INGRESS_IP || ip === '127.0.0.1' || ip === '::1';
+}
+
+/** The Home Assistant user behind a request, or null when it is not allowed. */
+function userFromRequest(req) {
+  const h = req.headers;
+  if (h.authorization && checkAssistToken(h.authorization)) {
+    // Integration panel or Assist: HA Core tells us who the user is.
+    if (!h['x-claude-chat-user-id']) return null;
+    return { id: String(h['x-claude-chat-user-id']), name: safeDecode(h['x-claude-chat-user-name']), admin: h['x-claude-chat-user-admin'] === '1', via: 'panel' };
+  }
+  if (fromIngress(req)) {
+    // Supervisor ingress is only open to administrators and names the user.
+    return { id: String(h['x-remote-user-id'] || 'admin'), name: safeDecode(h['x-remote-user-display-name'] || h['x-remote-user-name']), admin: true, via: 'ingress' };
+  }
+  if (DEV) return { id: 'dev-admin', name: 'Dev', admin: true, via: 'dev' };
+  return null;
+}
+
+/** Assist requests: the token is required, the user is optional (voice satellites have none). */
+function assistUser(req) {
+  const h = req.headers;
+  if (!h['x-claude-chat-user-id']) return null;
+  return { id: String(h['x-claude-chat-user-id']), name: safeDecode(h['x-claude-chat-user-name']), admin: h['x-claude-chat-user-admin'] === '1', via: 'assist' };
+}
+
+/** Each user sees their own conversations; administrators also see those without an owner. */
+function canSee(user, conv) {
+  if (!user || !conv) return false;
+  return conv.owner ? conv.owner === user.id : user.admin;
+}
+
+// ---------------- WebSocket / broadcast ----------------
 const clients = new Set();
 function send(ws, msg) {
   if (ws.readyState === 1) ws.send(JSON.stringify(msg));
 }
 function broadcast(msg, convId) {
+  let conv;
   for (const ws of clients) {
-    if (convId == null || msg.t === 'a_correr' || ws.viewing === convId) send(ws, msg);
+    if (convId == null || ws.viewing === convId) {
+      send(ws, msg);
+    } else if (msg.t === 'a_correr') {
+      conv = conv || chat.getConv(convId);
+      if (canSee(ws.user, conv)) send(ws, msg);
+    }
   }
+}
+function visibleRunning(user) {
+  return chat.runningIds().filter((id) => canSee(user, chat.getConv(id)));
 }
 const chat = new ChatManager({ broadcast });
 
@@ -47,12 +99,6 @@ async function cachedAuth(force = false) {
 }
 
 // ---------------- HTTP ----------------
-function allowed(req) {
-  if (DEV) return true;
-  const ip = (req.socket.remoteAddress || '').replace(/^::ffff:/, '');
-  return ip === INGRESS_IP || ip === '127.0.0.1' || ip === '::1';
-}
-
 function json(res, code, obj) {
   const body = JSON.stringify(obj);
   res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
@@ -66,7 +112,7 @@ function readBody(req, limit = 1024 * 1024) {
     req.on('data', (c) => {
       size += c.length;
       if (size > limit) {
-        reject(new Error('pedido demasiado grande'));
+        reject(new Error('request too large'));
         req.destroy();
       } else chunks.push(c);
     });
@@ -75,7 +121,7 @@ function readBody(req, limit = 1024 * 1024) {
       try {
         resolve(raw ? JSON.parse(raw) : {});
       } catch {
-        reject(new Error('JSON inválido'));
+        reject(new Error('invalid JSON'));
       }
     });
     req.on('error', reject);
@@ -94,9 +140,10 @@ function serveFile(res, file) {
   });
 }
 
-async function api(req, res, p, url) {
+async function api(req, res, p, url, user) {
   const opts = loadOptions();
   const m = req.method;
+  const adminOnly = () => json(res, 403, { erro: 'admin only' });
 
   if (p === 'api/estado' && m === 'GET') {
     const force = url.searchParams.get('forcar') === '1';
@@ -111,18 +158,20 @@ async function api(req, res, p, url) {
       idiomas: IDIOMAS,
       modelos: MODELOS,
       confirmar: opts.confirmar_alteracoes,
-      a_correr: chat.runningIds(),
+      a_correr: visibleRunning(user),
+      utilizador: { nome: user.name, admin: user.admin, via: user.via },
     });
   }
 
   if (p === 'api/conversas' && m === 'GET') {
     const running = new Set(chat.runningIds());
-    return json(res, 200, listConvs().map((c) => ({ ...c, running: running.has(c.id) })));
+    return json(res, 200, listConvs().filter((c) => canSee(user, c)).map((c) => ({ ...c, running: running.has(c.id) })));
   }
 
   let mm = p.match(/^api\/conversas\/([a-f0-9-]{36})$/);
   if (mm) {
     const id = mm[1];
+    if (!canSee(user, chat.getConv(id))) return json(res, 404, { erro: 'conversation not found' });
     if (m === 'GET') {
       const s = chat.snapshot(id);
       return s ? json(res, 200, s) : json(res, 404, { erro: 'conversation not found' });
@@ -145,16 +194,12 @@ async function api(req, res, p, url) {
     }
   }
 
-  // --- Assist do HA (integração "Claude Chat"); autenticado por token ---
-  if (p === 'api/assist/ping' && m === 'GET') return json(res, 200, { ok: true, versao: VERSION });
-  if (p === 'api/assist' && m === 'POST') {
-    const body = await readBody(req);
-    const r = await chat.assist(typeof body.conversa === 'string' ? body.conversa : null, body.texto, body.idioma);
-    return json(res, 200, { resposta: r.resposta, conversa: body.conversa || null, conversa_app: r.conv });
-  }
   if (p === 'api/assist/token' && m === 'GET') {
+    if (!user.admin) return adminOnly();
     return json(res, 200, { token: getAssistToken(), url: `http://${os.hostname()}:${PORT}` });
   }
+
+  if ((p === 'api/instrucoes' || p.startsWith('api/auth/')) && !user.admin) return adminOnly();
 
   if (p === 'api/instrucoes') {
     if (m === 'GET') {
@@ -185,20 +230,28 @@ async function api(req, res, p, url) {
   return json(res, 404, { erro: 'not found' });
 }
 
+// Assist from the HA integration: authenticated by the app token only.
+async function assistApi(req, res, p) {
+  if (!checkAssistToken(req.headers.authorization)) return json(res, 401, { erro: 'invalid token' });
+  if (p === 'api/assist/ping' && req.method === 'GET') return json(res, 200, { ok: true, versao: VERSION });
+  if (p === 'api/assist' && req.method === 'POST') {
+    const body = await readBody(req);
+    const r = await chat.assist(typeof body.conversa === 'string' ? body.conversa : null, body.texto, body.idioma, assistUser(req));
+    return json(res, 200, { resposta: r.resposta, conversa: body.conversa || null, conversa_app: r.conv });
+  }
+  return json(res, 404, { erro: 'not found' });
+}
+
 const ASSIST_PATHS = new Set(['api/assist', 'api/assist/ping']);
 
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x');
   const p = url.pathname.replace(/^\/+/, '');
-  // O Assist chega diretamente do HA (rede interna), com token; o resto só pelo ingress.
-  const ok = ASSIST_PATHS.has(p) ? checkAssistToken(req.headers.authorization) : allowed(req);
-  if (!ok) {
-    res.writeHead(ASSIST_PATHS.has(p) ? 401 : 403, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify({ erro: ASSIST_PATHS.has(p) ? 'invalid token' : 'access only through Home Assistant' }));
-    return;
-  }
   try {
-    if (p.startsWith('api/')) return await api(req, res, p, url);
+    if (ASSIST_PATHS.has(p)) return await assistApi(req, res, p);
+    const user = userFromRequest(req);
+    if (!user) return json(res, 403, { erro: 'access only through Home Assistant' });
+    if (p.startsWith('api/')) return await api(req, res, p, url, user);
     if (p.startsWith('vendor/')) {
       const f = VENDOR[p.slice(7)];
       if (f) return serveFile(res, f);
@@ -220,18 +273,22 @@ const server = http.createServer(async (req, res) => {
 const wss = new WebSocketServer({ noServer: true });
 server.on('upgrade', (req, socket, head) => {
   const p = new URL(req.url, 'http://x').pathname;
-  if (!allowed(req) || !p.endsWith('/ws')) {
+  const user = userFromRequest(req);
+  if (!user || !p.endsWith('/ws')) {
     socket.destroy();
     return;
   }
-  wss.handleUpgrade(req, socket, head, (ws) => wss.emit('connection', ws, req));
+  wss.handleUpgrade(req, socket, head, (ws) => {
+    ws.user = user;
+    wss.emit('connection', ws, req);
+  });
 });
 
 wss.on('connection', (ws) => {
   ws.viewing = null;
   ws.alive = true;
   clients.add(ws);
-  send(ws, { t: 'ola', versao: VERSION, a_correr: chat.runningIds() });
+  send(ws, { t: 'ola', versao: VERSION, a_correr: visibleRunning(ws.user) });
   ws.on('pong', () => {
     ws.alive = true;
   });
@@ -244,6 +301,11 @@ wss.on('connection', (ws) => {
       return;
     }
     try {
+      // Conversations of other users are invisible: treat them as missing.
+      if (msg.conv && !canSee(ws.user, chat.getConv(msg.conv))) {
+        if (msg.t === 'abrir') send(ws, { t: 'conversa', conv: null });
+        return;
+      }
       switch (msg.t) {
         case 'abrir': {
           ws.viewing = msg.conv || null;
@@ -252,7 +314,7 @@ wss.on('connection', (ws) => {
           break;
         }
         case 'enviar': {
-          const id = await chat.send(msg.conv || null, msg.texto, msg.modelo, msg.lang);
+          const id = await chat.send(msg.conv || null, msg.texto, msg.modelo, msg.lang, ws.user);
           ws.viewing = id;
           send(ws, { t: 'enviado', ref: msg.ref, conv: id });
           if (!msg.conv) send(ws, { t: 'conversa', conv: chat.snapshot(id) });

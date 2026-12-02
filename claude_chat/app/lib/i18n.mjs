@@ -20,6 +20,8 @@ const STRINGS = {
     assist_timeout: 'That took too long. Please try again.',
     assist_done: 'Done.',
     files_only_config: 'In this app you can only use files inside {dir}.',
+    admin_only: 'Only a Home Assistant administrator can do this. This user can look things up and control devices, but cannot change configuration, unlock locks or disarm alarms.',
+    memory_admin_only: 'Only a Home Assistant administrator can change the instructions and memory file.',
   },
   pt: {
     new_conversation: 'Nova conversa',
@@ -39,6 +41,8 @@ const STRINGS = {
     assist_timeout: 'Demorei demasiado a responder. Tenta outra vez.',
     assist_done: 'Feito.',
     files_only_config: 'Nesta app só podes usar ficheiros dentro de {dir}.',
+    admin_only: 'Só um administrador do Home Assistant pode fazer isto. Este utilizador pode consultar e controlar dispositivos, mas não alterar configuração, abrir fechaduras ou desarmar alarmes.',
+    memory_admin_only: 'Só um administrador do Home Assistant pode alterar o ficheiro de instruções e memória.',
   },
 };
 

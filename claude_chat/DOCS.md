@@ -41,6 +41,14 @@ Lookups (states, history, reading automations) run on their own. Actions that ch
 home (turning devices on, creating or deleting automations, restarting, etc.) show a card with
 **Allow**, **Decline** or **Allow everything in this request**.
 
+## Panel for every user
+
+App panels are only shown to Home Assistant administrators. Install the **Claude Chat**
+integration (next section) and it adds a **Claude** panel to the sidebar of every user, also in
+the Companion app. Each person has their own conversations. Users who are not administrators
+can ask about the home and control devices, but cannot change configuration, unlock locks,
+disarm alarms, or change the instructions and the account.
+
 ## Using it with Assist (voice)
 
 1. In HACS (Marketplace), add `https://github.com/candidotsa/ha-claude-chat` as a custom

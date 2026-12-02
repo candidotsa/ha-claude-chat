@@ -106,7 +106,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
   display: flex; align-items: center; gap: 8px; padding: 10px 14px;
   border-bottom: 1px solid var(--line); background: var(--bg);
 }
-#btn-menu { display: none; }
+#btn-menu, #btn-ha-menu { display: none; }
 #titulo { flex: 1; font-size: 16px; font-weight: 600; margin: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .modelo select {
   font: inherit; font-size: 13.5px; padding: 6px 28px 6px 10px; border-radius: 9px;
@@ -272,6 +272,7 @@ dialog::backdrop { background: rgba(0,0,0,.35); }
   #sidebar.aberta { transform: none; }
   #scrim { position: fixed; inset: 0; background: rgba(0,0,0,.3); z-index: 15; }
   #btn-menu { display: inline-flex; }
+  body.embed #btn-ha-menu { display: inline-flex; }
   .msg-user { max-width: 92%; }
   .vazio { margin-top: 6vh; }
 }

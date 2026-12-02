@@ -23,6 +23,7 @@ async function getQuery() {
 const APPROVAL_TIMEOUT_MS = 15 * 60 * 1000;
 const RESULT_MAX = 6000;
 const ASSIST_TIMEOUT_MS = 100 * 1000;
+const FILE_WRITE_TOOLS = new Set(['Edit', 'Write', 'MultiEdit']);
 
 // ---------------- instructions / memory file ----------------
 
@@ -56,7 +57,7 @@ export function writeInstructions(text) {
 
 // ---------------- system prompt ----------------
 
-function buildSystemPrompt(opts, modo, lang) {
+function buildSystemPrompt(opts, modo, lang, user, restrito) {
   const tz = process.env.TZ || 'UTC';
   let now;
   try {
@@ -79,6 +80,9 @@ function buildSystemPrompt(opts, modo, lang) {
     'You are Claude, an AI assistant made by Anthropic, running as an app ("Claude Chat") inside the user\'s Home Assistant.',
     `Always answer in ${answerLanguage(lang)}, unless the user writes to you in another language. Be clear and direct. You may use Markdown (lists, bold, tables, code blocks).`,
     `Current date and time: ${now} (${tz}).`,
+    user && user.name
+      ? `You are talking to ${user.name} (a Home Assistant ${user.admin ? 'administrator' : 'user who is not an administrator'}).`
+      : (restrito ? 'The person talking to you was not identified (for example, a voice satellite); treat them as a user who is not an administrator.' : ''),
     '',
     '## Home Assistant',
     ...ha.filter(Boolean),
@@ -88,6 +92,9 @@ function buildSystemPrompt(opts, modo, lang) {
     '## Standing instructions and memory',
     `The file ${INSTR_FILE} holds the instructions and memory the user wants you to always have. Its current content is below.`,
     'When the user asks you to remember, correct or forget something, update that file (read it with Read, then change it with Edit), keeping it organised and short. Never store passwords, tokens or other secrets there.',
+    restrito
+      ? 'This user is not a Home Assistant administrator: you may look things up and control devices (turn on/off, adjust, run scripts, activate scenes), but you must not change configuration (automations, scripts, scenes, dashboards, helpers, integrations), unlock locks, disarm alarms or edit the instructions file. If asked, explain that only an administrator can do it.'
+      : '',
     'You have no access to claude.ai, its projects, or conversations held outside this app.',
     '',
     '<user_instructions>',
@@ -102,11 +109,11 @@ function buildSystemPrompt(opts, modo, lang) {
       'Answer in one or two short sentences of plain text: no Markdown, lists, tables, emoji or symbols. Write units out in full words in the answer language (for example "22 degrees", "3 kilowatts").',
       'Be quick: go straight to the right tool (if you do not know the entity_id, find it with ha_search) and do not describe your steps.',
     );
-    if (opts.confirmar_alteracoes) {
+    if (opts.confirmar_alteracoes && !restrito) {
       lines.push('Here you may control devices: turn on/off, adjust, run scripts and activate scenes. Changing configuration (automations, scripts, dashboards, helpers), unlocking locks or disarming alarms is not allowed through Assist: in those cases tell the user to use the Claude Chat app, where they can confirm.');
     }
   }
-  return lines.join('\n');
+  return lines.filter((l, i, a) => l !== '' || a[i - 1] !== '').join('\n');
 }
 
 // ---------------- helpers ----------------
@@ -213,12 +220,12 @@ export class ChatManager {
     this.broadcast({ t: 'lista_alterada' }, null);
   }
 
-  async send(convId, text, model, requestedLang) {
+  async send(convId, text, model, requestedLang, user = null) {
     const opts = loadOptions();
     const lang = resolveLang(opts.idioma, requestedLang);
     ensureInstructions(lang);
     let conv = convId ? this.getConv(convId) : null;
-    if (!conv) conv = newConv(model || opts.modelo, lang);
+    if (!conv) conv = newConv(model || opts.modelo, lang, user?.id || null);
     if (this.isRunning(conv.id)) throw new Error('busy');
     if (model) conv.model = model;
     conv.lang = lang;
@@ -228,7 +235,7 @@ export class ChatManager {
     this.addItem(conv, { type: 'user', text: clean });
     saveConv(conv);
     this.broadcast({ t: 'lista_alterada' }, null);
-    this.run(conv, clean, opts).catch((e) => log('unexpected error in request:', e));
+    this.run(conv, clean, opts, 'app', user).catch((e) => log('unexpected error in request:', e));
     return conv.id;
   }
 
@@ -236,7 +243,7 @@ export class ChatManager {
    * Request coming from Home Assistant Assist (the "Claude Chat" integration). Waits
    * for the answer and returns only the final text, ready to be spoken.
    */
-  async assist(haConvId, text, requestedLang) {
+  async assist(haConvId, text, requestedLang, user = null) {
     const opts = loadOptions();
     const lang = resolveLang(opts.idioma, requestedLang);
     ensureInstructions(lang);
@@ -246,7 +253,7 @@ export class ChatManager {
     const known = haConvId ? this.assistIndex.get(haConvId) : null;
     if (known) conv = this.getConv(known);
     if (!conv) {
-      conv = newConv(opts.modelo_assist, lang);
+      conv = newConv(opts.modelo_assist, lang, user?.id || null);
       conv.title = `Assist: ${clean.replace(/\s+/g, ' ').slice(0, 52)}`;
       conv.origem = 'assist';
       if (haConvId) this.assistIndex.set(haConvId, conv.id);
@@ -260,7 +267,7 @@ export class ChatManager {
     const t0 = Date.now();
     const timer = setTimeout(() => this.stop(conv.id), ASSIST_TIMEOUT_MS);
     try {
-      await this.run(conv, clean, opts, 'assist');
+      await this.run(conv, clean, opts, 'assist', user);
     } finally {
       clearTimeout(timer);
     }
@@ -295,15 +302,22 @@ export class ChatManager {
 
   async decide(conv, run, opts, toolName, input, o) {
     const lang = conv.lang;
+    if (run.restrito && FILE_WRITE_TOOLS.has(toolName)) return { behavior: 'deny', message: t(lang, 'memory_admin_only') };
     const c = classify(toolName, input);
     if (c === 'auto') return { behavior: 'allow', updatedInput: input };
     if (c === 'deny') return { behavior: 'deny', message: t(lang, 'tool_unavailable') };
-    if (!opts.confirmar_alteracoes || run.allowAll) return { behavior: 'allow', updatedInput: input };
-    if (run.modo === 'assist') {
+    if (run.restrito) {
+      // Not an administrator: only device control, never configuration.
+      if (!assistPermite(toolName, input)) return { behavior: 'deny', message: t(lang, 'admin_only') };
+      if (run.modo === 'assist' || !opts.confirmar_alteracoes) return { behavior: 'allow', updatedInput: input };
+    } else if (!opts.confirmar_alteracoes || run.allowAll) {
+      return { behavior: 'allow', updatedInput: input };
+    } else if (run.modo === 'assist') {
       // Nobody is there to press "Allow": only device control goes through.
       if (assistPermite(toolName, input)) return { behavior: 'allow', updatedInput: input };
       return { behavior: 'deny', message: t(lang, 'assist_devices_only') };
     }
+    if (run.allowAll) return { behavior: 'allow', updatedInput: input };
 
     const toolId = o?.toolUseID || uid();
     let item = this.findItem(conv, toolId);
@@ -329,9 +343,10 @@ export class ChatManager {
     return ok ? { behavior: 'allow', updatedInput: input } : { behavior: 'deny', message: t(lang, 'user_declined') };
   }
 
-  async run(conv, text, opts, modo = 'app') {
+  async run(conv, text, opts, modo = 'app', user = null) {
     const abort = new AbortController();
-    const run = { conv, abort, modo, approvals: new Map(), allowAll: false, stopped: false, blocks: new Map(), msgId: null, q: null, warned: false };
+    const restrito = !(user && user.admin);
+    const run = { conv, abort, modo, user, restrito, approvals: new Map(), allowAll: false, stopped: false, blocks: new Map(), msgId: null, q: null, warned: false };
     this.runs.set(conv.id, run);
     this.broadcast({ t: 'a_correr', conv: conv.id, running: true }, conv.id);
     this.broadcast({ t: 'lista_alterada' }, null);
@@ -359,7 +374,7 @@ export class ChatManager {
           model: conv.model || opts.modelo,
           cwd: CONFIG_DIR,
           resume: conv.sessionId || undefined,
-          systemPrompt: buildSystemPrompt(opts, modo, conv.lang),
+          systemPrompt: buildSystemPrompt(opts, modo, conv.lang, user, restrito),
           tools: ['Read', 'Edit', 'Write', 'Glob', 'Grep', 'WebSearch', 'WebFetch', 'ToolSearch'],
           mcpServers,
           settingSources: [],
@@ -372,14 +387,12 @@ export class ChatManager {
               matcher: 'Read|Glob|Grep|Edit|Write|MultiEdit|Bash',
               onFailure: 'block',
               hooks: [async (input) => {
-                if (classify(input.tool_name, input.tool_input || {}) !== 'deny') return {};
-                return {
-                  hookSpecificOutput: {
-                    hookEventName: 'PreToolUse',
-                    permissionDecision: 'deny',
-                    permissionDecisionReason: t(conv.lang, 'files_only_config', { dir: CONFIG_DIR }),
-                  },
-                };
+                const deny = (reason) => ({
+                  hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: reason },
+                });
+                if (restrito && FILE_WRITE_TOOLS.has(input.tool_name)) return deny(t(conv.lang, 'memory_admin_only'));
+                if (classify(input.tool_name, input.tool_input || {}) === 'deny') return deny(t(conv.lang, 'files_only_config', { dir: CONFIG_DIR }));
+                return {};
               }],
             }],
           },

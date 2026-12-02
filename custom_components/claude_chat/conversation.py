@@ -1,6 +1,6 @@
-"""Agente de conversa do Assist que responde através da app Claude Chat.
+"""Assist conversation agent that answers through the Claude Chat app.
 
-Criado por IA (Claude) para o projeto ha-claude-chat.
+Created by AI (Claude) for the ha-claude-chat project.
 """
 
 from __future__ import annotations
@@ -19,17 +19,18 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.device_registry import DeviceEntryType, DeviceInfo
 
 from .const import CONF_TOKEN, CONF_URL, DOMAIN, TIMEOUT
+from .http import user_headers
 
 _LOGGER = logging.getLogger(__name__)
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_entities) -> None:
-    """Cria a entidade de conversa."""
+    """Create the conversation entity."""
     async_add_entities([ClaudeChatConversationEntity(entry)])
 
 
 class ClaudeChatConversationEntity(conversation.ConversationEntity, conversation.AbstractConversationAgent):
-    """Encaminha cada frase do Assist para a app Claude Chat."""
+    """Forwards each Assist sentence to the Claude Chat app."""
 
     _attr_has_entity_name = True
     _attr_name = None
@@ -48,7 +49,7 @@ class ClaudeChatConversationEntity(conversation.ConversationEntity, conversation
 
     @property
     def supported_languages(self) -> list[str] | Literal["*"]:
-        """A app responde em qualquer língua (por omissão, português)."""
+        """The app answers in any language."""
         return MATCH_ALL
 
     async def async_added_to_hass(self) -> None:
@@ -64,16 +65,24 @@ class ClaudeChatConversationEntity(conversation.ConversationEntity, conversation
         user_input: conversation.ConversationInput,
         chat_log: conversation.ChatLog,
     ) -> conversation.ConversationResult:
-        """Envia a frase para a app e devolve a resposta."""
-        texto = await self._perguntar(user_input.text, chat_log.conversation_id, user_input.language)
+        """Send the sentence to the app and return the answer."""
+        user_id = user_input.context.user_id if user_input.context else None
+        user = await self.hass.auth.async_get_user(user_id) if user_id else None
+        texto = await self._perguntar(user_input.text, chat_log.conversation_id, user_input.language, user)
         chat_log.async_add_assistant_content_without_tools(
             conversation.AssistantContent(agent_id=user_input.agent_id, content=texto)
         )
         return conversation.async_get_result_from_chat_log(user_input, chat_log)
 
-    async def _perguntar(self, texto: str, conversa: str, idioma: str) -> str:
+    async def _perguntar(self, texto: str, conversa: str, idioma: str, user) -> str:
         url = f"{self.entry.data[CONF_URL].rstrip('/')}/api/assist"
-        headers = {"Authorization": f"Bearer {self.entry.data[CONF_TOKEN]}"}
+        # Who is speaking: voice satellites have no user and are treated as non-admin.
+        headers = user_headers(
+            self.entry.data[CONF_TOKEN],
+            user.id if user else None,
+            user.name if user else None,
+            bool(user and user.is_admin),
+        )
         payload = {"texto": texto, "conversa": conversa, "idioma": idioma}
         session = async_get_clientsession(self.hass)
         try:
@@ -81,12 +90,12 @@ class ClaudeChatConversationEntity(conversation.ConversationEntity, conversation
                 async with session.post(url, json=payload, headers=headers) as resp:
                     data = await resp.json(content_type=None)
                     if resp.status == 401:
-                        return "O token da app Claude Chat não é válido. Volta a configurar a integração."
+                        return "The Claude Chat app token is not valid. Reconfigure the integration."
                     if resp.status != 200:
-                        return data.get("erro") or f"A app Claude Chat devolveu o erro {resp.status}."
-                    return (data.get("resposta") or "").strip() or "Feito."
+                        return data.get("erro") or f"The Claude Chat app returned error {resp.status}."
+                    return (data.get("resposta") or "").strip() or "OK."
         except TimeoutError:
-            return "O Claude demorou demasiado a responder."
+            return "Claude took too long to answer."
         except (aiohttp.ClientError, ValueError) as err:
-            _LOGGER.warning("Sem ligação à app Claude Chat: %s", err)
-            return "Não consegui falar com a app Claude Chat. Confirma que está a correr."
+            _LOGGER.warning("Claude Chat app not reachable: %s", err)
+            return "Could not reach the Claude Chat app. Check that it is running."

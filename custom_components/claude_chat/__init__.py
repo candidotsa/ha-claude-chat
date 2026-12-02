@@ -1,23 +1,71 @@
-"""Claude Chat: usa a app Claude Chat como agente de conversa do Assist.
+"""Claude Chat: Assist conversation agent and a sidebar panel for every user.
 
-Criado por IA (Claude) para o projeto ha-claude-chat.
+Created by AI (Claude) for the ha-claude-chat project.
 """
 
 from __future__ import annotations
 
+import json
+from pathlib import Path
+
+from homeassistant.components import frontend, panel_custom
+from homeassistant.components.http import StaticPathConfig
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
 
+from .const import CONF_TOKEN, CONF_URL, DOMAIN, PANEL_ELEMENT, PANEL_URL, STATIC_URL
+from .http import ClaudeChatSessionView, ClaudeChatUIView
+
 PLATFORMS: list[Platform] = [Platform.CONVERSATION]
+
+_VIEWS_KEY = f"{DOMAIN}_views_registered"
+
+
+def _version() -> str:
+    try:
+        return json.loads((Path(__file__).parent / "manifest.json").read_text())["version"]
+    except (OSError, ValueError, KeyError):
+        return "0"
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
-    """Configura a integração a partir de uma entrada."""
+    """Set up the integration from a config entry."""
+    hass.data[DOMAIN] = {
+        "url": entry.data[CONF_URL].rstrip("/"),
+        "token": entry.data[CONF_TOKEN],
+        "sessions": hass.data.get(DOMAIN, {}).get("sessions", {}),
+    }
+
+    # Views and static files can only be registered once per Home Assistant run.
+    if not hass.data.get(_VIEWS_KEY):
+        hass.http.register_view(ClaudeChatSessionView(hass))
+        hass.http.register_view(ClaudeChatUIView(hass))
+        version = await hass.async_add_executor_job(_version)
+        await hass.http.async_register_static_paths(
+            [StaticPathConfig(STATIC_URL, str(Path(__file__).parent / "www"), False)]
+        )
+        hass.data[_VIEWS_KEY] = version
+
+    await panel_custom.async_register_panel(
+        hass,
+        frontend_url_path=PANEL_URL,
+        webcomponent_name=PANEL_ELEMENT,
+        sidebar_title="Claude",
+        sidebar_icon="mdi:robot-happy-outline",
+        module_url=f"{STATIC_URL}/panel.js?v={hass.data[_VIEWS_KEY]}",
+        embed_iframe=False,
+        require_admin=False,
+    )
+
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     return True
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
-    """Descarrega a integração."""
-    return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+    """Unload the integration."""
+    frontend.async_remove_panel(hass, PANEL_URL, warn_if_unknown=False)
+    unloaded = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+    if unloaded:
+        hass.data.pop(DOMAIN, None)
+    return unloaded

@@ -26,6 +26,10 @@ alguma coisa.
 - Ficheiro de **instruções e memória** que o Claude lê sempre e atualiza quando lhe pedes.
 - Início de sessão com a tua **subscrição Claude** dentro da app, ou chave de API.
 - Interface em **inglês e português**; o Claude responde na língua do teu Home Assistant.
+- **Para toda a casa**: a integração acrescenta um painel "Claude" para todos os utilizadores do
+  Home Assistant (os painéis das apps só aparecem a administradores). Cada pessoa tem as suas
+  conversas; quem não é administrador pode perguntar e controlar dispositivos, mas não mudar
+  configuração.
 
 ## Requisitos
 
@@ -50,13 +54,15 @@ alguma coisa.
 4. Abre **Claude** na barra lateral → **Definições → Conta → Iniciar sessão**. Abre o link,
    autoriza com a tua conta Claude e cola o código que aparece no fim.
 
-### 2. A integração para o Assist (opcional)
+### 2. A integração: painel para todos e Assist (opcional)
 
 1. No Marketplace (HACS), adiciona este repositório como repositório personalizado do tipo
    **Integração**, instala **Claude Chat** e reinicia o Home Assistant.
 2. **Definições → Dispositivos e serviços → Adicionar integração → Claude Chat**. Usa o URL e
    o token que aparecem na app em **Definições → Ligação**.
-3. **Definições → Assistentes de voz**: escolhe **Claude Chat** como agente de conversa. Deixa
+3. Aparece um painel **Claude** na barra lateral de todos os utilizadores. Os administradores
+   podem desligar *Mostrar na barra lateral* na página da app, para ficarem com uma só entrada.
+4. **Definições → Assistentes de voz**: escolhe **Claude Chat** como agente de conversa. Deixa
    ligada a opção de preferir comandos locais, para os comandos simples serem instantâneos.
 
 ## Opções

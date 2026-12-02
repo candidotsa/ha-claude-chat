@@ -15,9 +15,9 @@ function file(id) {
   return path.join(CONV_DIR, `${id}.json`);
 }
 
-export function newConv(model, lang = 'en') {
+export function newConv(model, lang = 'en', owner = null) {
   const now = Date.now();
-  return { id: uid(), title: '', created: now, updated: now, model, lang, sessionId: null, items: [] };
+  return { id: uid(), title: '', created: now, updated: now, model, lang, owner, sessionId: null, items: [] };
 }
 
 export function loadConv(id) {
@@ -56,7 +56,7 @@ export function listConvs() {
   for (const n of names) {
     try {
       const c = JSON.parse(fs.readFileSync(path.join(CONV_DIR, n), 'utf8'));
-      out.push({ id: c.id, title: c.title, updated: c.updated, model: c.model });
+      out.push({ id: c.id, title: c.title, updated: c.updated, model: c.model, owner: c.owner || null, origem: c.origem || null });
     } catch {
       // ficheiro estragado: ignora
     }
