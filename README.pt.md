@@ -64,6 +64,8 @@ alguma coisa.
    o token que aparecem na app em **Definições → Ligação**.
 3. Aparece um painel **Claude** na barra lateral de todos os utilizadores. Os administradores
    podem desligar *Mostrar na barra lateral* na página da app, para ficarem com uma só entrada.
+   O título e o ícone do painel mudam-se nas opções da integração; com o pacote
+   [Simple Icons](https://github.com/vigonotion/hass-simpleicons) podes usar `si:claude`.
 4. **Definições → Assistentes de voz**: escolhe **Claude Chat** como agente de conversa. Deixa
    ligada a opção de preferir comandos locais, para os comandos simples serem instantâneos.
 

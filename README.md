@@ -68,7 +68,9 @@ before changing anything.
 2. **Settings → Devices & services → Add integration → Claude Chat**. Use the URL and token
    shown in the app under **Settings → Connection**.
 3. A **Claude** panel now shows in the sidebar for every user. Administrators can turn off
-   *Show in sidebar* on the app page, to keep a single entry.
+   *Show in sidebar* on the app page, to keep a single entry. The panel title and icon can be
+   changed in the integration options; with the
+   [Simple Icons](https://github.com/vigonotion/hass-simpleicons) pack you can use `si:claude`.
 4. **Settings → Voice assistants**: pick **Claude Chat** as the conversation agent. Keep
    *Prefer handling commands locally* on, so simple commands stay instant.
 

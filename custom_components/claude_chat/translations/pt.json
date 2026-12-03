@@ -17,5 +17,17 @@
     "abort": {
       "already_configured": "A integração Claude Chat já está configurada."
     }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Painel na barra lateral",
+        "description": "Título e ícone do painel Claude na barra lateral. Para usar o logótipo do Claude, instala o pacote Simple Icons (hass-simpleicons) e usa si:claude.",
+        "data": {
+          "titulo": "Título",
+          "icone": "Ícone"
+        }
+      }
+    }
   }
 }

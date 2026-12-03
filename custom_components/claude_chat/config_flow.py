@@ -16,10 +16,12 @@ try:  # Home Assistant 2026+ uses probatio; older versions use voluptuous.
 except ImportError:  # pragma: no cover
     import voluptuous as vol
 
-from homeassistant.config_entries import ConfigFlow, ConfigFlowResult
+from homeassistant.config_entries import ConfigEntry, ConfigFlow, ConfigFlowResult, OptionsFlowWithReload
+from homeassistant.core import callback
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.helpers.selector import IconSelector, TextSelector
 
-from .const import CONF_TOKEN, CONF_URL, DEFAULT_URL, DOMAIN
+from .const import CONF_ICON, CONF_TITLE, CONF_TOKEN, CONF_URL, DEFAULT_ICON, DEFAULT_TITLE, DEFAULT_URL, DOMAIN
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -49,6 +51,12 @@ class ClaudeChatConfigFlow(ConfigFlow, domain=DOMAIN):
 
     VERSION = 1
 
+    @staticmethod
+    @callback
+    def async_get_options_flow(config_entry: ConfigEntry) -> ClaudeChatOptionsFlow:
+        """Options: sidebar panel title and icon."""
+        return ClaudeChatOptionsFlow()
+
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """Ask for the app URL and token."""
         await self.async_set_unique_id(DOMAIN)
@@ -71,3 +79,24 @@ class ClaudeChatConfigFlow(ConfigFlow, domain=DOMAIN):
             }
         )
         return self.async_show_form(step_id="user", data_schema=schema, errors=errors)
+
+
+class ClaudeChatOptionsFlow(OptionsFlowWithReload):
+    """Title and icon of the sidebar panel."""
+
+    async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        if user_input is not None:
+            return self.async_create_entry(
+                data={
+                    CONF_TITLE: (user_input.get(CONF_TITLE) or DEFAULT_TITLE).strip(),
+                    CONF_ICON: (user_input.get(CONF_ICON) or DEFAULT_ICON).strip(),
+                }
+            )
+        opts = self.config_entry.options
+        schema = vol.Schema(
+            {
+                vol.Optional(CONF_TITLE, default=opts.get(CONF_TITLE, DEFAULT_TITLE)): TextSelector(),
+                vol.Optional(CONF_ICON, default=opts.get(CONF_ICON, DEFAULT_ICON)): IconSelector(),
+            }
+        )
+        return self.async_show_form(step_id="init", data_schema=schema)

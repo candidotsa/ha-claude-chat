@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.1
+
+- Integration options to change the title and icon of the sidebar panel. With the
+  [Simple Icons](https://github.com/vigonotion/hass-simpleicons) pack installed you can use
+  the Claude logo (`si:claude`).
+
 ## 0.5.0
 
 - **Attachments**: send photos, PDFs and text files (txt, csv, json, yaml, logs…) with a message,

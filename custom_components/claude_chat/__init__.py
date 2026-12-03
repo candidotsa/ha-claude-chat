@@ -14,7 +14,18 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
 
-from .const import CONF_TOKEN, CONF_URL, DOMAIN, PANEL_ELEMENT, PANEL_URL, STATIC_URL
+from .const import (
+    CONF_ICON,
+    CONF_TITLE,
+    CONF_TOKEN,
+    CONF_URL,
+    DEFAULT_ICON,
+    DEFAULT_TITLE,
+    DOMAIN,
+    PANEL_ELEMENT,
+    PANEL_URL,
+    STATIC_URL,
+)
 from .http import ClaudeChatSessionView, ClaudeChatUIView
 
 PLATFORMS: list[Platform] = [Platform.CONVERSATION]
@@ -51,8 +62,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         hass,
         frontend_url_path=PANEL_URL,
         webcomponent_name=PANEL_ELEMENT,
-        sidebar_title="Claude",
-        sidebar_icon="mdi:robot-happy-outline",
+        # Title and icon can be changed in the integration options (e.g. "si:claude"
+        # with the Simple Icons pack installed).
+        sidebar_title=entry.options.get(CONF_TITLE) or DEFAULT_TITLE,
+        sidebar_icon=entry.options.get(CONF_ICON) or DEFAULT_ICON,
         module_url=f"{STATIC_URL}/panel.js?v={hass.data[_VIEWS_KEY]}",
         embed_iframe=False,
         require_admin=False,

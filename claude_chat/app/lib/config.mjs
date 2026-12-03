@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 
-export const VERSION = '0.5.0';
+export const VERSION = '0.5.1';
 
 // /data é a pasta persistente da app; /config é a pasta da app em /addon_configs
 // (visível no File editor e no Samba), onde fica o ficheiro de instruções.

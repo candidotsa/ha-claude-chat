@@ -13,6 +13,10 @@ TIMEOUT = 120
 
 # Sidebar panel for every Home Assistant user (app panels are admin-only).
 PANEL_URL = "claude-chat"
+CONF_ICON = "icone"
+CONF_TITLE = "titulo"
+DEFAULT_ICON = "mdi:robot-happy-outline"
+DEFAULT_TITLE = "Claude"
 PANEL_ELEMENT = "claude-chat-panel"
 STATIC_URL = "/claude_chat_files"
 UI_URL = "/api/claude_chat/ui"
