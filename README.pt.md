@@ -14,6 +14,19 @@ alguma coisa.
 [![Adicionar repositório](https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg)](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Fcandidotsa%2Fha-claude-chat)
 [![Abrir no HACS](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=candidotsa&repository=ha-claude-chat&category=integration)
 
+## Capturas de ecrã
+
+<p>
+  <img src="images/chat.png" alt="Conversa com a lista das luzes acesas" width="49%">
+  <img src="images/confirm.png" alt="Cartão de confirmação antes de desligar uma luz" width="49%">
+</p>
+<p>
+  <img src="images/settings.png" alt="Definições, separador Ligação com os dados do Assist" width="49%">
+  <img src="images/phone-pt.png" alt="Vista de telemóvel com a interface em português" width="24%">
+</p>
+
+<sub>As capturas usam dados de uma casa inventada.</sub>
+
 ## O que faz
 
 - Chat na barra lateral do HA, no computador e na app Companion, com respostas em tempo real.

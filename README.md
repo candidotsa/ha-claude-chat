@@ -13,6 +13,19 @@ before changing anything.
 
 ![Claude Chat](claude_chat/logo.png)
 
+## Screenshots
+
+<p>
+  <img src="images/chat.png" alt="A conversation listing the lights that are on" width="49%">
+  <img src="images/confirm.png" alt="Confirmation card before turning off a light" width="49%">
+</p>
+<p>
+  <img src="images/settings.png" alt="Settings, Connection tab with the Assist details" width="49%">
+  <img src="images/phone-pt.png" alt="Phone layout with the interface in Portuguese" width="24%">
+</p>
+
+<sub>The screenshots use made-up home data.</sub>
+
 ## Features
 
 - Chat in the HA sidebar, on desktop and in the Companion app, with streamed answers.
