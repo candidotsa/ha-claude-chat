@@ -11,33 +11,33 @@
   <div id="app">
     <aside id="sidebar" data-i18n-aria="conversations">
       <div class="side-head">
-        <button id="btn-nova" class="btn-primary wide" type="button">
+        <button id="btn-new" class="btn-primary wide" type="button">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
           <span data-i18n="new_chat">New conversation</span>
         </button>
       </div>
-      <nav id="lista" class="lista"></nav>
+      <nav id="conv-list" class="conv-list"></nav>
       <div class="side-foot">
-        <button id="btn-definicoes" class="btn-ghost wide" type="button">
+        <button id="btn-settings" class="btn-ghost wide" type="button">
           <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
           <span data-i18n="settings">Settings</span>
         </button>
-        <div id="versao" class="versao"></div>
+        <div id="version" class="version"></div>
       </div>
     </aside>
     <div id="scrim" hidden></div>
 
     <main id="main">
-      <header id="topo">
+      <header id="topbar">
         <button id="btn-ha-menu" class="icon-btn" type="button" data-i18n-aria="ha_menu">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11 12 4l9 7v8a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>
         </button>
         <button id="btn-menu" class="icon-btn" type="button" data-i18n-aria="conversations">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
         </button>
-        <h1 id="titulo">Claude</h1>
-        <label class="modelo">
-          <select id="sel-modelo" data-i18n-aria="model">
+        <h1 id="title">Claude</h1>
+        <label class="model">
+          <select id="sel-model" data-i18n-aria="model">
             <option value="opus">Opus</option>
             <option value="sonnet">Sonnet</option>
             <option value="haiku">Haiku</option>
@@ -45,18 +45,18 @@
         </label>
       </header>
 
-      <div id="avisos"></div>
-      <div id="largar" class="largar" hidden><div data-i18n="drop_here">Drop files to attach</div></div>
+      <div id="banners"></div>
+      <div id="drop" class="drop" hidden><div data-i18n="drop_here">Drop files to attach</div></div>
 
-      <section id="conversa" aria-live="polite">
-        <div id="mensagens"></div>
-        <div id="vazio" class="vazio">
-          <div class="vazio-icone" aria-hidden="true">
+      <section id="conversation" aria-live="polite">
+        <div id="messages"></div>
+        <div id="empty" class="empty">
+          <div class="empty-icon" aria-hidden="true">
             <svg viewBox="0 0 48 48"><path d="M8 22 24 9l16 13v16a2 2 0 0 1-2 2H10a2 2 0 0 1-2-2z"/><path d="M18 30h12M18 24h12"/></svg>
           </div>
           <h2 data-i18n="empty_title">Hi! How can I help around the house?</h2>
           <p data-i18n="empty_text">Ask about the state of anything, request changes to automations, or tell me what to remember.</p>
-          <div class="sugestoes">
+          <div class="suggestions">
             <button type="button" class="chip" data-i18n="sug1">Which lights are on?</button>
             <button type="button" class="chip" data-i18n="sug2">Are any devices unavailable?</button>
             <button type="button" class="chip" data-i18n="sug3">Which automations ran in the last hour?</button>
@@ -65,24 +65,24 @@
         </div>
       </section>
 
-      <form id="compositor" autocomplete="off">
-        <div class="caixa">
-          <div id="anexos-lista" class="anexos-lista" hidden></div>
-          <div class="linha-entrada">
-          <button id="btn-anexar" class="icon-btn anexar" type="button" data-i18n-aria="attach">
+      <form id="composer" autocomplete="off">
+        <div class="box">
+          <div id="attach-list" class="attach-list" hidden></div>
+          <div class="input-row">
+          <button id="btn-attach" class="icon-btn attach" type="button" data-i18n-aria="attach">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m21 11.5-8.6 8.6a5.5 5.5 0 0 1-7.8-7.8l8.6-8.6a3.7 3.7 0 0 1 5.2 5.2l-8.6 8.6a1.8 1.8 0 0 1-2.6-2.6l7.9-7.9"/></svg>
           </button>
-          <input id="ficheiros" type="file" multiple accept="image/*,application/pdf,text/*,.txt,.md,.csv,.json,.yaml,.yml,.log,.xml" hidden>
-          <textarea id="entrada" rows="1" data-i18n-placeholder="placeholder" data-i18n-aria="message" placeholder="Write a message…"></textarea>
-          <button id="btn-enviar" class="send" type="submit" data-i18n-aria="send">
+          <input id="files" type="file" multiple accept="image/*,application/pdf,text/*,.txt,.md,.csv,.json,.yaml,.yml,.log,.xml" hidden>
+          <textarea id="input" rows="1" data-i18n-placeholder="placeholder" data-i18n-aria="message" placeholder="Write a message…"></textarea>
+          <button id="btn-send" class="send" type="submit" data-i18n-aria="send">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
           </button>
-          <button id="btn-parar" class="send stop" type="button" data-i18n-aria="stop" hidden>
+          <button id="btn-stop" class="send stop" type="button" data-i18n-aria="stop" hidden>
             <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="1.5"/></svg>
           </button>
           </div>
         </div>
-        <p class="nota" data-i18n="footnote">Claude can make mistakes. Changes to your home ask for your confirmation.</p>
+        <p class="footnote" data-i18n="footnote">Claude can make mistakes. Changes to your home ask for your confirmation.</p>
       </form>
     </main>
   </div>
@@ -95,46 +95,46 @@
       </button>
     </form>
     <div class="tabs" role="tablist">
-      <button type="button" role="tab" data-tab="conta" class="tab ativo" data-i18n="tab_account">Account</button>
-      <button type="button" role="tab" data-tab="instrucoes" class="tab" data-i18n="tab_instructions">Instructions and memory</button>
-      <button type="button" role="tab" data-tab="sobre" class="tab" data-i18n="tab_connection">Connection</button>
+      <button type="button" role="tab" data-tab="account" class="tab active" data-i18n="tab_account">Account</button>
+      <button type="button" role="tab" data-tab="instructions" class="tab" data-i18n="tab_instructions">Instructions and memory</button>
+      <button type="button" role="tab" data-tab="connection" class="tab" data-i18n="tab_connection">Connection</button>
     </div>
 
-    <section class="painel" data-painel="conta">
-      <div id="conta-estado" class="estado-linha">…</div>
-      <div id="login-passos" hidden>
-        <ol class="passos">
+    <section class="panel" data-panel="account">
+      <div id="account-state" class="state-line">…</div>
+      <div id="login-steps" hidden>
+        <ol class="steps">
           <li><span data-i18n="login_step1">Open the link and authorise with your Claude account:</span><br><a id="login-link" href="#" target="_blank" rel="noopener" data-i18n="login_link">Open authorisation page</a></li>
           <li data-i18n="login_step2">Copy the code shown at the end and paste it here:</li>
         </ol>
-        <div class="linha">
-          <input id="login-codigo" type="text" data-i18n-placeholder="login_code" placeholder="Authorisation code" autocomplete="off" spellcheck="false">
-          <button id="btn-login-codigo" type="button" class="btn-primary" data-i18n="login_finish">Finish</button>
+        <div class="row">
+          <input id="login-code" type="text" data-i18n-placeholder="login_code" placeholder="Authorisation code" autocomplete="off" spellcheck="false">
+          <button id="btn-login-code" type="button" class="btn-primary" data-i18n="login_finish">Finish</button>
         </div>
       </div>
       <p id="login-msg" class="msg"></p>
-      <div class="linha">
+      <div class="row">
         <button id="btn-login" type="button" class="btn-primary" data-i18n="login">Sign in</button>
         <button id="btn-logout" type="button" class="btn-ghost" data-i18n="logout" hidden>Sign out</button>
       </div>
-      <p class="ajuda" id="nao-admin" data-i18n="not_admin" hidden></p>
-      <p class="ajuda" data-i18n="account_help">The app uses your Claude subscription. Alternatively, you can set an API key or a token in the app options in Home Assistant.</p>
+      <p class="help" id="not-admin" data-i18n="not_admin" hidden></p>
+      <p class="help" data-i18n="account_help">The app uses your Claude subscription. Alternatively, you can set an API key or a token in the app options in Home Assistant.</p>
     </section>
 
-    <section class="painel" data-painel="instrucoes" hidden>
-      <p class="ajuda" data-i18n="instr_help">What Claude should always know: house rules, preferences, device names. Claude also updates this text when you ask it to remember or forget something.</p>
-      <textarea id="instrucoes" spellcheck="false" rows="16"></textarea>
-      <div class="linha entre">
-        <span id="instr-caminho" class="ajuda mono"></span>
-        <button id="btn-instr-guardar" type="button" class="btn-primary" data-i18n="save">Save</button>
+    <section class="panel" data-panel="instructions" hidden>
+      <p class="help" data-i18n="instr_help">What Claude should always know: house rules, preferences, device names. Claude also updates this text when you ask it to remember or forget something.</p>
+      <textarea id="instructions" spellcheck="false" rows="16"></textarea>
+      <div class="row spread">
+        <span id="instr-path" class="help mono"></span>
+        <button id="btn-instr-save" type="button" class="btn-primary" data-i18n="save">Save</button>
       </div>
       <p id="instr-msg" class="msg"></p>
     </section>
 
-    <section class="painel" data-painel="sobre" hidden>
-      <div id="sobre"></div>
-      <div class="linha">
-        <button id="btn-testar" type="button" class="btn-ghost" data-i18n="test_connection">Test connection</button>
+    <section class="panel" data-panel="connection" hidden>
+      <div id="about"></div>
+      <div class="row">
+        <button id="btn-test" type="button" class="btn-ghost" data-i18n="test_connection">Test connection</button>
       </div>
     </section>
   </dialog>

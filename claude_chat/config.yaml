@@ -1,6 +1,6 @@
 # Claude Chat for Home Assistant — created by AI (Claude)
 name: Claude Chat
-version: "0.5.1"
+version: "0.6.0"
 slug: claude_chat
 description: Chat with Claude inside Home Assistant, with access to your home through ha-mcp
 url: https://github.com/candidotsa/ha-claude-chat
@@ -16,17 +16,18 @@ panel_title: Claude
 map:
   - type: addon_config
     read_only: false
+# Option names were in Portuguese up to 0.5.x; the app copies the old values on its first start.
 options:
   mcp_url: ""
-  modelo: sonnet
-  modelo_assist: haiku
-  idioma: auto
-  confirmar_alteracoes: true
+  model: sonnet
+  assist_model: haiku
+  language: auto
+  confirm_changes: true
 schema:
   mcp_url: str?
-  modelo: list(opus|sonnet|haiku)
-  modelo_assist: list(opus|sonnet|haiku)
-  idioma: list(auto|en|pt)
-  confirmar_alteracoes: bool
+  model: list(opus|sonnet|haiku)
+  assist_model: list(opus|sonnet|haiku)
+  language: list(auto|en|pt)
+  confirm_changes: bool
   anthropic_api_key: password?
-  token_claude: password?
+  claude_token: password?

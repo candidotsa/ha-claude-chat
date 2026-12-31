@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.6.0
+
+- **English option names, translated in Home Assistant.** The app options are now `model`,
+  `assist_model`, `language`, `confirm_changes` and `claude_token` (they were `modelo`,
+  `modelo_assist`, `idioma`, `confirmar_alteracoes` and `token_claude`). The Configuration tab
+  shows them in your language through the `translations` folder (English and Portuguese).
+- Your settings are kept: on its first start the app copies the old values to the new options
+  through the Supervisor, and uses them straight away.
+- Stored data moved to `/data/conversations` and `/data/attachments`; old conversations and
+  attachments are converted when the app starts or opens them.
+- The integration's panel options are now `title` and `icon`; existing entries are migrated.
+- Code, comments and internal names are in English. The app and the integration still work
+  with each other's previous version (0.5), so you can update them in any order.
+
 ## 0.5.1
 
 - Integration options to change the title and icon of the sidebar panel. With the

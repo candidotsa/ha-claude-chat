@@ -4,22 +4,22 @@ configuration:
     description: >-
       Address of the ha-mcp server including its secret path, e.g.
       http://172.30.32.1:9583/private_xxxx (shown in the ha-mcp app logs).
-  modelo:
+  model:
     name: Default model
     description: Model used for new conversations. Can be changed per conversation.
-  modelo_assist:
+  assist_model:
     name: Assist model
     description: Model used when you talk to Claude through HA Assist (voice). Haiku is the fastest.
-  idioma:
+  language:
     name: Language
     description: >-
       Language of the interface and answers. "auto" follows Home Assistant (or the browser); Claude also answers in other languages if you write to it in them.
-  confirmar_alteracoes:
+  confirm_changes:
     name: Confirm changes
     description: Ask for your confirmation before Claude changes anything in Home Assistant.
   anthropic_api_key:
     name: Anthropic API key (optional)
     description: Only if you don't want to use your Claude subscription. Billed separately, per use.
-  token_claude:
+  claude_token:
     name: Claude token (optional)
     description: Long-lived token created with "claude setup-token". Alternative to signing in inside the app.

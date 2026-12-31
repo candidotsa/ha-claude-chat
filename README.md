@@ -79,12 +79,16 @@ before changing anything.
 | Option | Description |
 |---|---|
 | `mcp_url` | ha-mcp server address with its secret path. |
-| `modelo` | Default model for new conversations: `opus`, `sonnet` or `haiku`. |
-| `modelo_assist` | Model used for Assist (voice). `haiku` is the fastest. |
-| `idioma` | Interface and answer language: `auto` (follows Home Assistant), `en` or `pt`. |
-| `confirmar_alteracoes` | Ask before Claude changes anything. When off, Assist can also change configuration. |
+| `model` | Default model for new conversations: `opus`, `sonnet` or `haiku`. |
+| `assist_model` | Model used for Assist (voice). `haiku` is the fastest. |
+| `language` | Interface and answer language: `auto` (follows Home Assistant), `en` or `pt`. |
+| `confirm_changes` | Ask before Claude changes anything. When off, Assist can also change configuration. |
 | `anthropic_api_key` | Optional. Use an API key instead of your subscription (billed separately). |
-| `token_claude` | Optional. A long-lived token from `claude setup-token`, instead of signing in. |
+| `claude_token` | Optional. A long-lived token from `claude setup-token`, instead of signing in. |
+
+Home Assistant shows these options with names and descriptions in your language (English or
+Portuguese). Up to version 0.5 the option keys were in Portuguese (`modelo`, `idioma`…); when
+you update, the app copies your old values to the new keys on its first start.
 
 ## How it works
 
@@ -99,6 +103,19 @@ forwards each Assist sentence to the app over the internal network, authenticate
 token. It also adds a sidebar panel for every user: Home Assistant authenticates the user,
 and the integration proxies the app's interface, telling the app who the user is and whether
 they are an administrator.
+
+## Translations
+
+Everything is written in English, with a Portuguese translation:
+
+| Part | Files |
+|---|---|
+| App options (Configuration tab) | `claude_chat/translations/<language>.yaml` |
+| Integration (setup and options) | `custom_components/claude_chat/translations/<language>.json` (`strings.json` is the English source) |
+| Chat interface | the `I18N` table in `claude_chat/app/public/app.js` |
+| Messages from the server (errors, Assist) | `claude_chat/app/lib/i18n.mjs` |
+
+To add a language, copy the English entries, translate them and open a pull request.
 
 ## Privacy
 

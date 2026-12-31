@@ -24,8 +24,8 @@
         "title": "Sidebar panel",
         "description": "Title and icon of the Claude panel in the sidebar. To use the Claude logo, install the Simple Icons pack (hass-simpleicons) and use si:claude.",
         "data": {
-          "titulo": "Title",
-          "icone": "Icon"
+          "title": "Title",
+          "icon": "Icon"
         }
       }
     }

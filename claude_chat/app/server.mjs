@@ -6,10 +6,10 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
-import { DEV, IDIOMAS, INSTR_FILE, MODELOS, PORT, VERSION, checkAssistToken, ensureDirs, getAssistToken, loadOptions, log } from './lib/config.mjs';
+import { DEV, INSTR_FILE, LANGUAGES, MODELS, PORT, VERSION, checkAssistToken, ensureDirs, getAssistToken, loadOptions, log, migrateOptions } from './lib/config.mjs';
 import { resolveLang } from './lib/i18n.mjs';
 import { deleteConv, listConvs, saveConv } from './lib/store.mjs';
-import { MAX_UPLOAD, cleanupUnused, deleteAnexo, getAnexo, publicMeta, readAnexo, saveAnexo } from './lib/anexos.mjs';
+import { MAX_UPLOAD, cleanupUnused, deleteAttachment, getAttachment, publicMeta, readAttachment, saveAttachment } from './lib/attachments.mjs';
 import { ChatManager, ensureInstructions, readInstructions, writeInstructions } from './lib/agent.mjs';
 import { mcpStatus, refreshToolAnnotations } from './lib/permissions.mjs';
 import { authStatus, loginCode, loginStart, logout } from './lib/auth.mjs';
@@ -80,7 +80,7 @@ function broadcast(msg, convId) {
   for (const ws of clients) {
     if (convId == null || ws.viewing === convId) {
       send(ws, msg);
-    } else if (msg.t === 'a_correr') {
+    } else if (msg.t === 'running') {
       conv = conv || chat.getConv(convId);
       if (canSee(ws.user, conv)) send(ws, msg);
     }
@@ -145,7 +145,7 @@ function readRaw(req, limit) {
   });
 }
 
-function canSeeAnexo(user, meta) {
+function canSeeAttachment(user, meta) {
   if (!user || !meta) return false;
   return meta.owner ? meta.owner === user.id : user.admin;
 }
@@ -165,87 +165,87 @@ function serveFile(res, file) {
 async function api(req, res, p, url, user) {
   const opts = loadOptions();
   const m = req.method;
-  const adminOnly = () => json(res, 403, { erro: 'admin only' });
+  const adminOnly = () => json(res, 403, { error: 'admin only' });
 
-  if (p === 'api/estado' && m === 'GET') {
-    const force = url.searchParams.get('forcar') === '1';
+  if (p === 'api/state' && m === 'GET') {
+    const force = url.searchParams.get('force') === '1';
     if (opts.mcp_url && (force || !mcpStatus().ok)) await refreshToolAnnotations(opts.mcp_url, { force });
     return json(res, 200, {
-      versao: VERSION,
-      conta: await cachedAuth(force),
-      mcp: { configurado: Boolean(opts.mcp_url), ...mcpStatus() },
-      modelo: opts.modelo,
-      modelo_assist: opts.modelo_assist,
-      idioma: opts.idioma,
-      idiomas: IDIOMAS,
-      modelos: MODELOS,
-      confirmar: opts.confirmar_alteracoes,
-      a_correr: visibleRunning(user),
-      utilizador: { nome: user.name, admin: user.admin, via: user.via },
+      version: VERSION,
+      account: await cachedAuth(force),
+      mcp: { configured: Boolean(opts.mcp_url), ...mcpStatus() },
+      model: opts.model,
+      assist_model: opts.assist_model,
+      language: opts.language,
+      languages: LANGUAGES,
+      models: MODELS,
+      confirm_changes: opts.confirm_changes,
+      running: visibleRunning(user),
+      user: { name: user.name, admin: user.admin, via: user.via },
     });
   }
 
-  if (p === 'api/conversas' && m === 'GET') {
+  if (p === 'api/conversations' && m === 'GET') {
     const running = new Set(chat.runningIds());
     return json(res, 200, listConvs().filter((c) => canSee(user, c)).map((c) => ({ ...c, running: running.has(c.id) })));
   }
 
-  let mm = p.match(/^api\/conversas\/([a-f0-9-]{36})$/);
+  let mm = p.match(/^api\/conversations\/([a-f0-9-]{36})$/);
   if (mm) {
     const id = mm[1];
-    if (!canSee(user, chat.getConv(id))) return json(res, 404, { erro: 'conversation not found' });
+    if (!canSee(user, chat.getConv(id))) return json(res, 404, { error: 'conversation not found' });
     if (m === 'GET') {
       const s = chat.snapshot(id);
-      return s ? json(res, 200, s) : json(res, 404, { erro: 'conversation not found' });
+      return s ? json(res, 200, s) : json(res, 404, { error: 'conversation not found' });
     }
     if (m === 'DELETE') {
       chat.stop(id);
-      for (const it of chat.getConv(id)?.items || []) for (const a of it.anexos || []) deleteAnexo(a.id);
+      for (const it of chat.getConv(id)?.items || []) for (const a of it.attachments || []) deleteAttachment(a.id);
       deleteConv(id);
-      broadcast({ t: 'lista_alterada' }, null);
+      broadcast({ t: 'list_changed' }, null);
       return json(res, 200, { ok: true });
     }
     if (m === 'PATCH') {
       const body = await readBody(req);
       const conv = chat.getConv(id);
-      if (!conv) return json(res, 404, { erro: 'conversation not found' });
-      if (typeof body.titulo === 'string' && body.titulo.trim()) conv.title = body.titulo.trim().slice(0, 80);
-      if (typeof body.modelo === 'string' && MODELOS.includes(body.modelo)) conv.model = body.modelo;
+      if (!conv) return json(res, 404, { error: 'conversation not found' });
+      if (typeof body.title === 'string' && body.title.trim()) conv.title = body.title.trim().slice(0, 80);
+      if (typeof body.model === 'string' && MODELS.includes(body.model)) conv.model = body.model;
       if (!chat.isRunning(id)) saveConv(conv);
-      broadcast({ t: 'lista_alterada' }, null);
+      broadcast({ t: 'list_changed' }, null);
       return json(res, 200, { ok: true });
     }
   }
 
   // --- attachments ---
-  if (p === 'api/anexos' && m === 'POST') {
+  if (p === 'api/attachments' && m === 'POST') {
     let buf;
     try {
       buf = await readRaw(req, MAX_UPLOAD);
     } catch (e) {
-      return json(res, e.code || 400, { erro: e.message });
+      return json(res, e.code || 400, { error: e.message });
     }
-    const r = saveAnexo({
+    const r = saveAttachment({
       buf,
-      nome: safeDecode(req.headers['x-file-name'] || 'file'),
-      tipo: req.headers['content-type'],
+      name: safeDecode(req.headers['x-file-name'] || 'file'),
+      type: req.headers['content-type'],
       owner: user.id,
     });
-    if (r.error) return json(res, r.error === 'too_big' ? 413 : 415, { erro: r.error });
+    if (r.error) return json(res, r.error === 'too_big' ? 413 : 415, { error: r.error });
     return json(res, 200, publicMeta(r.meta));
   }
-  mm = p.match(/^api\/anexos\/([a-f0-9]{32})$/);
+  mm = p.match(/^api\/attachments\/([a-f0-9]{32})$/);
   if (mm && m === 'GET') {
-    const meta = getAnexo(mm[1]);
-    if (!canSeeAnexo(user, meta)) return json(res, 404, { erro: 'not found' });
-    const type = meta.kind === 'text' ? 'text/plain; charset=utf-8' : meta.tipo;
+    const meta = getAttachment(mm[1]);
+    if (!canSeeAttachment(user, meta)) return json(res, 404, { error: 'not found' });
+    const type = meta.kind === 'text' ? 'text/plain; charset=utf-8' : meta.type;
     res.writeHead(200, {
       'Content-Type': type,
-      'Content-Disposition': `inline; filename*=UTF-8''${encodeURIComponent(meta.nome)}`,
+      'Content-Disposition': `inline; filename*=UTF-8''${encodeURIComponent(meta.name)}`,
       'Cache-Control': 'private, max-age=86400',
       'X-Content-Type-Options': 'nosniff',
     });
-    return res.end(readAnexo(meta.id));
+    return res.end(readAttachment(meta.id));
   }
 
   if (p === 'api/assist/token' && m === 'GET') {
@@ -253,47 +253,58 @@ async function api(req, res, p, url, user) {
     return json(res, 200, { token: getAssistToken(), url: `http://${os.hostname()}:${PORT}` });
   }
 
-  if ((p === 'api/instrucoes' || p.startsWith('api/auth/')) && !user.admin) return adminOnly();
+  if ((p === 'api/instructions' || p.startsWith('api/auth/')) && !user.admin) return adminOnly();
 
-  if (p === 'api/instrucoes') {
+  if (p === 'api/instructions') {
     if (m === 'GET') {
-      ensureInstructions(resolveLang(opts.idioma, url.searchParams.get('lang')));
-      return json(res, 200, { texto: readInstructions(), caminho: INSTR_FILE });
+      ensureInstructions(resolveLang(opts.language, url.searchParams.get('lang')));
+      return json(res, 200, { text: readInstructions(), path: INSTR_FILE });
     }
     if (m === 'PUT') {
       const body = await readBody(req);
-      if (typeof body.texto !== 'string') return json(res, 400, { erro: 'missing text' });
-      writeInstructions(body.texto);
+      if (typeof body.text !== 'string') return json(res, 400, { error: 'missing text' });
+      writeInstructions(body.text);
       return json(res, 200, { ok: true });
     }
   }
 
-  if (p === 'api/auth/iniciar' && m === 'POST') return json(res, 200, await loginStart());
-  if (p === 'api/auth/codigo' && m === 'POST') {
+  if (p === 'api/auth/start' && m === 'POST') return json(res, 200, await loginStart());
+  if (p === 'api/auth/code' && m === 'POST') {
     const body = await readBody(req);
-    const r = await loginCode(body.codigo);
+    const r = await loginCode(body.code);
     await cachedAuth(true);
     return json(res, 200, r);
   }
-  if (p === 'api/auth/sair' && m === 'POST') {
+  if (p === 'api/auth/logout' && m === 'POST') {
     const r = await logout();
     await cachedAuth(true);
     return json(res, 200, r);
   }
 
-  return json(res, 404, { erro: 'not found' });
+  return json(res, 404, { error: 'not found' });
 }
 
-// Assist from the HA integration: authenticated by the app token only.
+// Assist from the HA integration: authenticated by the app token only. The integration is
+// updated separately (HACS), so the field names of version 0.5 (Portuguese) are accepted and
+// returned too.
 async function assistApi(req, res, p) {
-  if (!checkAssistToken(req.headers.authorization)) return json(res, 401, { erro: 'invalid token' });
-  if (p === 'api/assist/ping' && req.method === 'GET') return json(res, 200, { ok: true, versao: VERSION });
+  const fail = (code, error) => json(res, code, { error, erro: error });
+  if (!checkAssistToken(req.headers.authorization)) return fail(401, 'invalid token');
+  if (p === 'api/assist/ping' && req.method === 'GET') return json(res, 200, { ok: true, version: VERSION, versao: VERSION });
   if (p === 'api/assist' && req.method === 'POST') {
     const body = await readBody(req);
-    const r = await chat.assist(typeof body.conversa === 'string' ? body.conversa : null, body.texto, body.idioma, assistUser(req));
-    return json(res, 200, { resposta: r.resposta, conversa: body.conversa || null, conversa_app: r.conv });
+    const haConv = body.conversation_id ?? body.conversa;
+    const r = await chat.assist(typeof haConv === 'string' ? haConv : null, body.text ?? body.texto, body.language ?? body.idioma, assistUser(req));
+    return json(res, 200, {
+      response: r.answer,
+      conversation_id: haConv || null,
+      app_conversation_id: r.conv,
+      resposta: r.answer,
+      conversa: haConv || null,
+      conversa_app: r.conv,
+    });
   }
-  return json(res, 404, { erro: 'not found' });
+  return fail(404, 'not found');
 }
 
 const ASSIST_PATHS = new Set(['api/assist', 'api/assist/ping']);
@@ -304,7 +315,7 @@ const server = http.createServer(async (req, res) => {
   try {
     if (ASSIST_PATHS.has(p)) return await assistApi(req, res, p);
     const user = userFromRequest(req);
-    if (!user) return json(res, 403, { erro: 'access only through Home Assistant' });
+    if (!user) return json(res, 403, { error: 'access only through Home Assistant' });
     if (p.startsWith('api/')) return await api(req, res, p, url, user);
     if (p.startsWith('vendor/')) {
       const f = VENDOR[p.slice(7)];
@@ -320,7 +331,7 @@ const server = http.createServer(async (req, res) => {
     return serveFile(res, file);
   } catch (e) {
     log('HTTP error:', e.message);
-    return json(res, 500, { erro: e.message });
+    return json(res, 500, { error: e.message });
   }
 });
 
@@ -342,7 +353,7 @@ wss.on('connection', (ws) => {
   ws.viewing = null;
   ws.alive = true;
   clients.add(ws);
-  send(ws, { t: 'ola', versao: VERSION, a_correr: visibleRunning(ws.user) });
+  send(ws, { t: 'hello', version: VERSION, running: visibleRunning(ws.user) });
   ws.on('pong', () => {
     ws.alive = true;
   });
@@ -357,40 +368,40 @@ wss.on('connection', (ws) => {
     try {
       // Conversations of other users are invisible: treat them as missing.
       if (msg.conv && !canSee(ws.user, chat.getConv(msg.conv))) {
-        if (msg.t === 'abrir') send(ws, { t: 'conversa', conv: null });
+        if (msg.t === 'open') send(ws, { t: 'conversation', conv: null });
         return;
       }
       switch (msg.t) {
-        case 'abrir': {
+        case 'open': {
           ws.viewing = msg.conv || null;
           const snap = msg.conv ? chat.snapshot(msg.conv) : null;
-          send(ws, { t: 'conversa', conv: snap });
+          send(ws, { t: 'conversation', conv: snap });
           break;
         }
-        case 'enviar': {
-          const anexos = (Array.isArray(msg.anexos) ? msg.anexos : []).slice(0, 10)
-            .map((a) => getAnexo(a))
-            .filter((meta) => canSeeAnexo(ws.user, meta));
-          const id = await chat.send(msg.conv || null, msg.texto, msg.modelo, msg.lang, ws.user, anexos);
+        case 'send': {
+          const attachments = (Array.isArray(msg.attachments) ? msg.attachments : []).slice(0, 10)
+            .map((a) => getAttachment(a))
+            .filter((meta) => canSeeAttachment(ws.user, meta));
+          const id = await chat.send(msg.conv || null, msg.text, msg.model, msg.lang, ws.user, attachments);
           ws.viewing = id;
-          send(ws, { t: 'enviado', ref: msg.ref, conv: id });
-          if (!msg.conv) send(ws, { t: 'conversa', conv: chat.snapshot(id) });
+          send(ws, { t: 'sent', ref: msg.ref, conv: id });
+          if (!msg.conv) send(ws, { t: 'conversation', conv: chat.snapshot(id) });
           break;
         }
-        case 'parar':
+        case 'stop':
           chat.stop(msg.conv);
           break;
-        case 'aprovar':
-          chat.approve(msg.conv, msg.id, msg.decisao);
+        case 'approve':
+          chat.approve(msg.conv, msg.id, msg.decision);
           break;
-        case 'modelo':
-          if (MODELOS.includes(msg.modelo)) chat.setModel(msg.conv, msg.modelo);
+        case 'model':
+          if (MODELS.includes(msg.model)) chat.setModel(msg.conv, msg.model);
           break;
         default:
           break;
       }
     } catch (e) {
-      send(ws, { t: 'erro', ref: msg.ref, texto: e.message });
+      send(ws, { t: 'error', ref: msg.ref, text: e.message });
     }
   });
 });
@@ -406,7 +417,7 @@ setInterval(() => {
     try {
       ws.ping();
     } catch {
-      // ignora
+      // ignore
     }
   }
 }, 30000);
@@ -417,10 +428,13 @@ setInterval(() => cleanupUnused(), 6 * 3600 * 1000);
 server.listen(PORT, () => {
   const opts = loadOptions();
   log(`Claude Chat ${VERSION} listening on port ${PORT}${DEV ? ' (development mode)' : ''}`);
-  log(`default model: ${opts.modelo}; Assist model: ${opts.modelo_assist}; language: ${opts.idioma}; confirm changes: ${opts.confirmar_alteracoes}`);
+  log(`default model: ${opts.model}; Assist model: ${opts.assist_model}; language: ${opts.language}; confirm changes: ${opts.confirm_changes}`);
   if (!opts.mcp_url) log('WARNING: the ha-mcp server URL (mcp_url) is missing in the app options.');
   else refreshToolAnnotations(opts.mcp_url).catch(() => {});
-  cachedAuth(true).then((a) => log('Claude account:', a.loggedIn ? `signed in (${a.method})` : a.viaOpcao || 'not signed in'));
+  cachedAuth(true).then((a) => log('Claude account:', a.loggedIn ? `signed in (${a.method})` : a.viaOption || 'not signed in'));
+  migrateOptions().then((r) => {
+    if (r && r.copied.length) log(`options of version 0.5 copied to their new names: ${r.copied.join(', ')}${r.saved ? '' : ' (in memory only)'}`);
+  });
 });
 
 for (const sig of ['SIGTERM', 'SIGINT']) {

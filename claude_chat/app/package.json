@@ -2,7 +2,7 @@
   "name": "ha-claude-chat",
   "version": "0.1.0",
   "private": true,
-  "description": "Chat com o Claude dentro do Home Assistant (app com ingress)",
+  "description": "Chat with Claude inside Home Assistant (app with ingress)",
   "type": "module",
   "main": "server.mjs",
   "scripts": {

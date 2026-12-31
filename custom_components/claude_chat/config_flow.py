@@ -26,7 +26,7 @@ from .const import CONF_ICON, CONF_TITLE, CONF_TOKEN, CONF_URL, DEFAULT_ICON, DE
 _LOGGER = logging.getLogger(__name__)
 
 
-async def _validar(hass, url: str, token: str) -> str | None:
+async def _validate(hass, url: str, token: str) -> str | None:
     """Return None if the app answers, otherwise the error key."""
     session = async_get_clientsession(hass)
     try:
@@ -50,6 +50,8 @@ class ClaudeChatConfigFlow(ConfigFlow, domain=DOMAIN):
     """Config flow."""
 
     VERSION = 1
+    # 1.2: the panel options were renamed from "titulo"/"icone" to "title"/"icon".
+    MINOR_VERSION = 2
 
     @staticmethod
     @callback
@@ -66,10 +68,10 @@ class ClaudeChatConfigFlow(ConfigFlow, domain=DOMAIN):
         if user_input is not None:
             url = user_input[CONF_URL].strip().rstrip("/")
             token = user_input[CONF_TOKEN].strip()
-            erro = await _validar(self.hass, url, token)
-            if erro is None:
+            error = await _validate(self.hass, url, token)
+            if error is None:
                 return self.async_create_entry(title="Claude Chat", data={CONF_URL: url, CONF_TOKEN: token})
-            errors["base"] = erro
+            errors["base"] = error
 
         defaults = user_input or {}
         schema = vol.Schema(

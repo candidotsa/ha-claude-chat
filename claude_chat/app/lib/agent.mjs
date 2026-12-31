@@ -6,9 +6,9 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CONFIG_DIR, INSTR_FILE, VERSION, loadOptions, log } from './config.mjs';
 import { newConv, loadConv, saveConv, uid } from './store.mjs';
-import { MCP_NAME, assistPermite, classify, describeTool, mcpStatus, refreshToolAnnotations } from './permissions.mjs';
+import { MCP_NAME, assistAllows, classify, describeTool, mcpStatus, refreshToolAnnotations } from './permissions.mjs';
 import { answerLanguage, resolveLang, t, uiLang } from './i18n.mjs';
-import { contentBlocks, markUsed, publicMeta } from './anexos.mjs';
+import { contentBlocks, markUsed, publicMeta } from './attachments.mjs';
 
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 
@@ -58,7 +58,7 @@ export function writeInstructions(text) {
 
 // ---------------- system prompt ----------------
 
-function buildSystemPrompt(opts, modo, lang, user, restrito) {
+function buildSystemPrompt(opts, mode, lang, user, restricted) {
   const tz = process.env.TZ || 'UTC';
   let now;
   try {
@@ -83,7 +83,7 @@ function buildSystemPrompt(opts, modo, lang, user, restrito) {
     `Current date and time: ${now} (${tz}).`,
     user && user.name
       ? `You are talking to ${user.name} (a Home Assistant ${user.admin ? 'administrator' : 'user who is not an administrator'}).`
-      : (restrito ? 'The person talking to you was not identified (for example, a voice satellite); treat them as a user who is not an administrator.' : ''),
+      : (restricted ? 'The person talking to you was not identified (for example, a voice satellite); treat them as a user who is not an administrator.' : ''),
     '',
     '## Home Assistant',
     ...ha.filter(Boolean),
@@ -93,7 +93,7 @@ function buildSystemPrompt(opts, modo, lang, user, restrito) {
     '## Standing instructions and memory',
     `The file ${INSTR_FILE} holds the instructions and memory the user wants you to always have. Its current content is below.`,
     'When the user asks you to remember, correct or forget something, update that file (read it with Read, then change it with Edit), keeping it organised and short. Never store passwords, tokens or other secrets there.',
-    restrito
+    restricted
       ? 'This user is not a Home Assistant administrator: you may look things up and control devices (turn on/off, adjust, run scripts, activate scenes), but you must not change configuration (automations, scripts, scenes, dashboards, helpers, integrations), unlock locks, disarm alarms or edit the instructions file. If asked, explain that only an administrator can do it.'
       : '',
     'You have no access to claude.ai, its projects, or conversations held outside this app.',
@@ -102,7 +102,7 @@ function buildSystemPrompt(opts, modo, lang, user, restrito) {
     instr || '(empty)',
     '</user_instructions>',
   ];
-  if (modo === 'assist') {
+  if (mode === 'assist') {
     lines.push(
       '',
       '## Assist mode (voice)',
@@ -110,7 +110,7 @@ function buildSystemPrompt(opts, modo, lang, user, restrito) {
       'Answer in one or two short sentences of plain text: no Markdown, lists, tables, emoji or symbols. Write units out in full words in the answer language (for example "22 degrees", "3 kilowatts").',
       'Be quick: go straight to the right tool (if you do not know the entity_id, find it with ha_search) and do not describe your steps.',
     );
-    if (opts.confirmar_alteracoes && !restrito) {
+    if (opts.confirm_changes && !restricted) {
       lines.push('Here you may control devices: turn on/off, adjust, run scripts and activate scenes. Changing configuration (automations, scripts, dashboards, helpers), unlocking locks or disarming alarms is not allowed through Assist: in those cases tell the user to use the Claude Chat app, where they can confirm.');
     }
   }
@@ -202,10 +202,10 @@ export class ChatManager {
     return item;
   }
 
-  addErro(conv, text) {
+  addError(conv, text) {
     const last = conv.items[conv.items.length - 1];
-    if (last && last.type === 'erro' && last.text === text) return last;
-    return this.addItem(conv, { type: 'erro', text });
+    if (last && last.type === 'error' && last.text === text) return last;
+    return this.addItem(conv, { type: 'error', text });
   }
 
   findItem(conv, id) {
@@ -218,28 +218,28 @@ export class ChatManager {
     if (!conv) return;
     conv.model = model;
     if (!this.isRunning(id)) saveConv(conv);
-    this.broadcast({ t: 'lista_alterada' }, null);
+    this.broadcast({ t: 'list_changed' }, null);
   }
 
-  async send(convId, text, model, requestedLang, user = null, anexos = []) {
+  async send(convId, text, model, requestedLang, user = null, attachments = []) {
     const opts = loadOptions();
-    const lang = resolveLang(opts.idioma, requestedLang);
+    const lang = resolveLang(opts.language, requestedLang);
     ensureInstructions(lang);
     let conv = convId ? this.getConv(convId) : null;
-    if (!conv) conv = newConv(model || opts.modelo, lang, user?.id || null);
+    if (!conv) conv = newConv(model || opts.model, lang, user?.id || null);
     if (this.isRunning(conv.id)) throw new Error('busy');
     if (model) conv.model = model;
     conv.lang = lang;
     const clean = String(text || '').trim();
-    if (!clean && !anexos.length) throw new Error('empty');
-    if (!conv.title || conv.title === 'Nova conversa') conv.title = (clean || anexos[0].nome).replace(/\s+/g, ' ').slice(0, 60);
+    if (!clean && !attachments.length) throw new Error('empty');
+    if (!conv.title || conv.title === 'Nova conversa') conv.title = (clean || attachments[0].name).replace(/\s+/g, ' ').slice(0, 60);
     const item = { type: 'user', text: clean };
-    if (anexos.length) item.anexos = anexos.map(publicMeta);
+    if (attachments.length) item.attachments = attachments.map(publicMeta);
     this.addItem(conv, item);
-    for (const a of anexos) markUsed(a.id);
+    for (const a of attachments) markUsed(a.id);
     saveConv(conv);
-    this.broadcast({ t: 'lista_alterada' }, null);
-    this.run(conv, clean, opts, 'app', user, anexos).catch((e) => log('unexpected error in request:', e));
+    this.broadcast({ t: 'list_changed' }, null);
+    this.run(conv, clean, opts, 'app', user, attachments).catch((e) => log('unexpected error in request:', e));
     return conv.id;
   }
 
@@ -249,24 +249,24 @@ export class ChatManager {
    */
   async assist(haConvId, text, requestedLang, user = null) {
     const opts = loadOptions();
-    const lang = resolveLang(opts.idioma, requestedLang);
+    const lang = resolveLang(opts.language, requestedLang);
     ensureInstructions(lang);
     const clean = String(text || '').trim();
-    if (!clean) return { resposta: t(lang, 'assist_empty'), conv: null };
+    if (!clean) return { answer: t(lang, 'assist_empty'), conv: null };
     let conv = null;
     const known = haConvId ? this.assistIndex.get(haConvId) : null;
     if (known) conv = this.getConv(known);
     if (!conv) {
-      conv = newConv(opts.modelo_assist, lang, user?.id || null);
+      conv = newConv(opts.assist_model, lang, user?.id || null);
       conv.title = `Assist: ${clean.replace(/\s+/g, ' ').slice(0, 52)}`;
-      conv.origem = 'assist';
+      conv.origin = 'assist';
       if (haConvId) this.assistIndex.set(haConvId, conv.id);
     }
-    if (this.isRunning(conv.id)) return { resposta: t(lang, 'assist_busy'), conv: conv.id };
+    if (this.isRunning(conv.id)) return { answer: t(lang, 'assist_busy'), conv: conv.id };
     conv.lang = lang;
-    this.addItem(conv, { type: 'user', text: clean, origem: 'assist' });
+    this.addItem(conv, { type: 'user', text: clean, origin: 'assist' });
     saveConv(conv);
-    this.broadcast({ t: 'lista_alterada' }, null);
+    this.broadcast({ t: 'list_changed' }, null);
     const start = conv.items.length;
     const t0 = Date.now();
     const timer = setTimeout(() => this.stop(conv.id), ASSIST_TIMEOUT_MS);
@@ -276,23 +276,23 @@ export class ChatManager {
       clearTimeout(timer);
     }
     const timedOut = Date.now() - t0 >= ASSIST_TIMEOUT_MS - 50;
-    const novos = conv.items.slice(start);
-    const textos = novos.filter((i) => i.type === 'texto' && i.text && i.text.trim());
-    const erro = novos.filter((i) => i.type === 'erro').pop();
-    let resposta;
-    if (textos.length) resposta = forSpeech(textos[textos.length - 1].text);
-    else if (timedOut) resposta = t(lang, 'assist_timeout');
-    else if (erro) resposta = erro.text;
-    resposta = resposta || t(lang, 'assist_done');
-    log(`Assist (${Math.round((Date.now() - t0) / 100) / 10}s):`, clean.slice(0, 80), '→', resposta.slice(0, 80));
-    return { resposta, conv: conv.id };
+    const fresh = conv.items.slice(start);
+    const texts = fresh.filter((i) => i.type === 'text' && i.text && i.text.trim());
+    const failure = fresh.filter((i) => i.type === 'error').pop();
+    let answer;
+    if (texts.length) answer = forSpeech(texts[texts.length - 1].text);
+    else if (timedOut) answer = t(lang, 'assist_timeout');
+    else if (failure) answer = failure.text;
+    answer = answer || t(lang, 'assist_done');
+    log(`Assist (${Math.round((Date.now() - t0) / 100) / 10}s):`, clean.slice(0, 80), '→', answer.slice(0, 80));
+    return { answer, conv: conv.id };
   }
 
   stop(id) {
     const run = this.runs.get(id);
     if (!run) return;
     run.stopped = true;
-    for (const resolve of run.approvals.values()) resolve('recusar');
+    for (const resolve of run.approvals.values()) resolve('decline');
     Promise.resolve(run.q?.interrupt?.())
       .catch(() => {})
       .finally(() => setTimeout(() => run.abort.abort(), 3000));
@@ -306,54 +306,54 @@ export class ChatManager {
 
   async decide(conv, run, opts, toolName, input, o) {
     const lang = conv.lang;
-    if (run.restrito && FILE_WRITE_TOOLS.has(toolName)) return { behavior: 'deny', message: t(lang, 'memory_admin_only') };
+    if (run.restricted && FILE_WRITE_TOOLS.has(toolName)) return { behavior: 'deny', message: t(lang, 'memory_admin_only') };
     const c = classify(toolName, input);
     if (c === 'auto') return { behavior: 'allow', updatedInput: input };
     if (c === 'deny') return { behavior: 'deny', message: t(lang, 'tool_unavailable') };
-    if (run.restrito) {
+    if (run.restricted) {
       // Not an administrator: only device control, never configuration.
-      if (!assistPermite(toolName, input)) return { behavior: 'deny', message: t(lang, 'admin_only') };
-      if (run.modo === 'assist' || !opts.confirmar_alteracoes) return { behavior: 'allow', updatedInput: input };
-    } else if (!opts.confirmar_alteracoes || run.allowAll) {
+      if (!assistAllows(toolName, input)) return { behavior: 'deny', message: t(lang, 'admin_only') };
+      if (run.mode === 'assist' || !opts.confirm_changes) return { behavior: 'allow', updatedInput: input };
+    } else if (!opts.confirm_changes || run.allowAll) {
       return { behavior: 'allow', updatedInput: input };
-    } else if (run.modo === 'assist') {
+    } else if (run.mode === 'assist') {
       // Nobody is there to press "Allow": only device control goes through.
-      if (assistPermite(toolName, input)) return { behavior: 'allow', updatedInput: input };
+      if (assistAllows(toolName, input)) return { behavior: 'allow', updatedInput: input };
       return { behavior: 'deny', message: t(lang, 'assist_devices_only') };
     }
     if (run.allowAll) return { behavior: 'allow', updatedInput: input };
 
     const toolId = o?.toolUseID || uid();
     let item = this.findItem(conv, toolId);
-    if (!item) item = this.addItem(conv, { id: toolId, type: 'ferramenta', name: toolName, label: describeTool(toolName, lang), input, status: 'a_correr' });
-    item.aprovacao = 'pendente';
+    if (!item) item = this.addItem(conv, { id: toolId, type: 'tool', name: toolName, label: describeTool(toolName, lang), input, status: 'running' });
+    item.approval = 'pending';
     this.emitItem(conv, item);
     saveConv(conv);
 
     const decision = await new Promise((resolve) => {
-      const timer = setTimeout(() => resolve('recusar'), APPROVAL_TIMEOUT_MS);
-      o?.signal?.addEventListener('abort', () => resolve('recusar'));
+      const timer = setTimeout(() => resolve('decline'), APPROVAL_TIMEOUT_MS);
+      o?.signal?.addEventListener('abort', () => resolve('decline'));
       run.approvals.set(toolId, (d) => {
         clearTimeout(timer);
         resolve(d);
       });
     });
     run.approvals.delete(toolId);
-    if (decision === 'sempre') run.allowAll = true;
-    const ok = decision === 'permitir' || decision === 'sempre';
-    item.aprovacao = ok ? 'permitida' : 'recusada';
-    if (!ok) item.status = 'recusada';
+    if (decision === 'always') run.allowAll = true;
+    const ok = decision === 'allow' || decision === 'always';
+    item.approval = ok ? 'allowed' : 'declined';
+    if (!ok) item.status = 'declined';
     this.emitItem(conv, item);
     return ok ? { behavior: 'allow', updatedInput: input } : { behavior: 'deny', message: t(lang, 'user_declined') };
   }
 
-  async run(conv, text, opts, modo = 'app', user = null, anexos = []) {
+  async run(conv, text, opts, mode = 'app', user = null, attachments = []) {
     const abort = new AbortController();
-    const restrito = !(user && user.admin);
-    const run = { conv, abort, modo, user, restrito, approvals: new Map(), allowAll: false, stopped: false, blocks: new Map(), msgId: null, q: null, warned: false };
+    const restricted = !(user && user.admin);
+    const run = { conv, abort, mode, user, restricted, approvals: new Map(), allowAll: false, stopped: false, blocks: new Map(), msgId: null, q: null, warned: false };
     this.runs.set(conv.id, run);
-    this.broadcast({ t: 'a_correr', conv: conv.id, running: true }, conv.id);
-    this.broadcast({ t: 'lista_alterada' }, null);
+    this.broadcast({ t: 'running', conv: conv.id, running: true }, conv.id);
+    this.broadcast({ t: 'list_changed' }, null);
 
     if (opts.mcp_url) await refreshToolAnnotations(opts.mcp_url).catch(() => {});
 
@@ -365,7 +365,7 @@ export class ChatManager {
     delete env.ANTHROPIC_API_KEY;
     delete env.CLAUDE_CODE_OAUTH_TOKEN;
     if (opts.anthropic_api_key) env.ANTHROPIC_API_KEY = opts.anthropic_api_key;
-    else if (opts.token_claude) env.CLAUDE_CODE_OAUTH_TOKEN = opts.token_claude;
+    else if (opts.claude_token) env.CLAUDE_CODE_OAUTH_TOKEN = opts.claude_token;
 
     const mcpServers = opts.mcp_url ? { [MCP_NAME]: { type: 'http', url: opts.mcp_url } } : {};
     let stderrTail = '';
@@ -374,8 +374,8 @@ export class ChatManager {
       const query = await getQuery();
       // With attachments the message goes as content blocks (images, PDFs, text files).
       let prompt = text;
-      if (anexos.length) {
-        const message = { type: 'user', message: { role: 'user', content: contentBlocks(text, anexos) }, parent_tool_use_id: null };
+      if (attachments.length) {
+        const message = { type: 'user', message: { role: 'user', content: contentBlocks(text, attachments) }, parent_tool_use_id: null };
         prompt = (async function* one() {
           yield message;
         })();
@@ -383,10 +383,10 @@ export class ChatManager {
       const q = query({
         prompt,
         options: {
-          model: conv.model || opts.modelo,
+          model: conv.model || opts.model,
           cwd: CONFIG_DIR,
           resume: conv.sessionId || undefined,
-          systemPrompt: buildSystemPrompt(opts, modo, conv.lang, user, restrito),
+          systemPrompt: buildSystemPrompt(opts, mode, conv.lang, user, restricted),
           tools: ['Read', 'Edit', 'Write', 'Glob', 'Grep', 'WebSearch', 'WebFetch', 'ToolSearch'],
           mcpServers,
           settingSources: [],
@@ -402,7 +402,7 @@ export class ChatManager {
                 const deny = (reason) => ({
                   hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: reason },
                 });
-                if (restrito && FILE_WRITE_TOOLS.has(input.tool_name)) return deny(t(conv.lang, 'memory_admin_only'));
+                if (restricted && FILE_WRITE_TOOLS.has(input.tool_name)) return deny(t(conv.lang, 'memory_admin_only'));
                 if (classify(input.tool_name, input.tool_input || {}) === 'deny') return deny(t(conv.lang, 'files_only_config', { dir: CONFIG_DIR }));
                 return {};
               }],
@@ -424,26 +424,26 @@ export class ChatManager {
         log('request error:', msg, stderrTail ? `| stderr: ${stderrTail.slice(-500)}` : '');
         // If the saved session no longer exists, start without it next time.
         if (/session|resume/i.test(msg) && conv.sessionId) conv.sessionId = null;
-        this.addErro(conv, friendlyError(conv.lang, null, `${msg} ${stderrTail.slice(-300)}`.trim()));
+        this.addError(conv, friendlyError(conv.lang, null, `${msg} ${stderrTail.slice(-300)}`.trim()));
       }
     } finally {
-      for (const resolve of run.approvals.values()) resolve('recusar');
+      for (const resolve of run.approvals.values()) resolve('decline');
       for (const it of conv.items) {
-        if (it.type === 'ferramenta' && it.status === 'a_correr') {
-          it.status = run.stopped ? 'interrompida' : 'sem_resultado';
-          if (it.aprovacao === 'pendente') it.aprovacao = 'recusada';
+        if (it.type === 'tool' && it.status === 'running') {
+          it.status = run.stopped ? 'stopped' : 'no_result';
+          if (it.approval === 'pending') it.approval = 'declined';
           this.emitItem(conv, it);
         }
-        if (it.type === 'texto' && !it.final) {
+        if (it.type === 'text' && !it.final) {
           it.final = true;
           this.emitItem(conv, it);
         }
       }
-      if (run.stopped) this.addItem(conv, { type: 'aviso', text: t(conv.lang, 'interrupted') });
+      if (run.stopped) this.addItem(conv, { type: 'notice', text: t(conv.lang, 'interrupted') });
       this.runs.delete(conv.id);
       saveConv(conv);
-      this.broadcast({ t: 'a_correr', conv: conv.id, running: false }, conv.id);
-      this.broadcast({ t: 'lista_alterada' }, null);
+      this.broadcast({ t: 'running', conv: conv.id, running: false }, conv.id);
+      this.broadcast({ t: 'list_changed' }, null);
     }
   }
 
@@ -456,7 +456,7 @@ export class ChatManager {
           const srv = (m.mcp_servers || []).find((s) => s.name === MCP_NAME);
           if (srv && /fail|error|needs-auth/i.test(srv.status) && !run.warned) {
             run.warned = true;
-            this.addItem(conv, { type: 'aviso', text: t(conv.lang, 'warn_mcp', { status: srv.status }) });
+            this.addItem(conv, { type: 'notice', text: t(conv.lang, 'warn_mcp', { status: srv.status }) });
           }
         }
         break;
@@ -466,7 +466,7 @@ export class ChatManager {
           run.msgId = ev.message?.id || null;
           run.blocks.clear();
         } else if (ev.type === 'content_block_start' && ev.content_block?.type === 'text') {
-          const it = this.addItem(conv, { type: 'texto', text: ev.content_block.text || '', msgId: run.msgId, final: false });
+          const it = this.addItem(conv, { type: 'text', text: ev.content_block.text || '', msgId: run.msgId, final: false });
           run.blocks.set(ev.index, it);
         } else if (ev.type === 'content_block_delta' && ev.delta?.type === 'text_delta') {
           const it = run.blocks.get(ev.index);
@@ -480,7 +480,7 @@ export class ChatManager {
       case 'assistant': {
         if (m.error && m.error !== 'max_output_tokens') {
           const txt = (m.message?.content || []).filter((b) => b.type === 'text').map((b) => b.text).join(' ');
-          this.addErro(conv, friendlyError(conv.lang, m.error, txt));
+          this.addError(conv, friendlyError(conv.lang, m.error, txt));
           break;
         }
         for (const b of m.message?.content || []) {
@@ -488,7 +488,7 @@ export class ChatManager {
             let it = null;
             for (let i = conv.items.length - 1; i >= 0; i -= 1) {
               const x = conv.items[i];
-              if (x.type === 'texto' && !x.final && x.msgId === m.message.id) {
+              if (x.type === 'text' && !x.final && x.msgId === m.message.id) {
                 it = x;
                 break;
               }
@@ -498,12 +498,12 @@ export class ChatManager {
               it.final = true;
               this.emitItem(conv, it);
             } else if (b.text && b.text.trim()) {
-              this.addItem(conv, { type: 'texto', text: b.text, msgId: m.message.id, final: true });
+              this.addItem(conv, { type: 'text', text: b.text, msgId: m.message.id, final: true });
             }
           } else if (b.type === 'tool_use') {
             const it = this.findItem(conv, b.id);
             if (!it) {
-              this.addItem(conv, { id: b.id, type: 'ferramenta', name: b.name, label: describeTool(b.name, conv.lang), input: b.input, status: 'a_correr' });
+              this.addItem(conv, { id: b.id, type: 'tool', name: b.name, label: describeTool(b.name, conv.lang), input: b.input, status: 'running' });
             } else {
               it.input = b.input;
               this.emitItem(conv, it);
@@ -523,7 +523,7 @@ export class ChatManager {
           let res = toolResultText(b.content);
           if (res.length > RESULT_MAX) res = `${res.slice(0, RESULT_MAX)}\n… (+${res.length - RESULT_MAX})`;
           it.result = res;
-          if (it.status !== 'recusada') it.status = b.is_error ? 'erro' : 'ok';
+          if (it.status !== 'declined') it.status = b.is_error ? 'error' : 'ok';
           this.emitItem(conv, it);
         }
         break;
@@ -531,7 +531,7 @@ export class ChatManager {
       case 'result':
         if (m.session_id) conv.sessionId = m.session_id;
         if (m.is_error || (m.subtype && m.subtype !== 'success')) {
-          if (!run.stopped) this.addErro(conv, friendlyError(conv.lang, m.subtype, m.result || (m.errors || []).join(' ')));
+          if (!run.stopped) this.addError(conv, friendlyError(conv.lang, m.subtype, m.result || (m.errors || []).join(' ')));
         }
         run.lastResult = { ms: m.duration_ms, cost: m.total_cost_usd };
         break;

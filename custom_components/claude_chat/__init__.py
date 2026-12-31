@@ -22,6 +22,7 @@ from .const import (
     DEFAULT_ICON,
     DEFAULT_TITLE,
     DOMAIN,
+    OLD_OPTION_NAMES,
     PANEL_ELEMENT,
     PANEL_URL,
     STATIC_URL,
@@ -38,6 +39,20 @@ def _version() -> str:
         return json.loads((Path(__file__).parent / "manifest.json").read_text())["version"]
     except (OSError, ValueError, KeyError):
         return "0"
+
+
+async def async_migrate_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+    """1.1 → 1.2: rename the panel options of version 0.5 ("titulo", "icone") to English."""
+    if entry.version > 1:
+        return False
+    if entry.minor_version < 2:
+        options = dict(entry.options)
+        for key, old in OLD_OPTION_NAMES.items():
+            if old in options:
+                value = options.pop(old)
+                options.setdefault(key, value)
+        hass.config_entries.async_update_entry(entry, options=options, minor_version=2)
+    return True
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:

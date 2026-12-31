@@ -6,7 +6,7 @@ import { CONFIG_DIR, VERSION, log } from './config.mjs';
 export const MCP_NAME = 'ha';
 const MCP_PREFIX = `mcp__${MCP_NAME}__`;
 
-// Anotações (readOnlyHint, title) lidas do servidor MCP com tools/list.
+// Annotations (readOnlyHint, title) read from the MCP server with tools/list.
 const annotations = new Map();
 let lastRefresh = 0;
 let lastStatus = { ok: false, tools: 0, readOnlyMode: null, error: 'not checked yet' };
@@ -20,7 +20,7 @@ const READ_PREFIXES = [
   'ha_get_', 'ha_search', 'ha_list_', 'ha_eval_template', 'ha_config_get_',
   'ha_config_list_', 'ha_get_skill_guide',
 ];
-// Ações "de leitura" nas ferramentas mistas (ha_manage_*, etc.).
+// "Read" actions of the mixed tools (ha_manage_*, etc.).
 const READ_ACTION_RE = /^(list|get|status|info|check|search|read|history|logs?|describe|preview|show|validate)(_|$)/i;
 
 const BUILTIN_AUTO = new Set(['WebSearch', 'WebFetch', 'TodoWrite', 'ToolSearch']);
@@ -34,7 +34,7 @@ function insideConfig(p) {
   return abs === CONFIG_DIR || abs.startsWith(CONFIG_DIR + path.sep);
 }
 
-/** Devolve 'auto', 'ask' ou 'deny'. */
+/** Returns 'auto', 'ask' or 'deny'. */
 export function classify(toolName, input = {}) {
   if (BUILTIN_AUTO.has(toolName)) return 'auto';
   if (BUILTIN_FILES.has(toolName)) {
@@ -54,9 +54,9 @@ export function classify(toolName, input = {}) {
   return 'deny';
 }
 
-// ---------------- Assist (voz): sem cartão de confirmação ----------------
-// Pelo Assist só se controla dispositivos. Mudar configuração, abrir fechaduras,
-// desarmar alarmes ou mexer no sistema fica para a app, onde há confirmação.
+// ---------------- Assist (voice): no confirmation card ----------------
+// Through Assist only devices are controlled. Changing configuration, unlocking locks,
+// disarming alarms or touching the system stays in the app, where there is confirmation.
 const ASSIST_DENY_DOMAINS = new Set([
   'homeassistant', 'hassio', 'backup', 'recorder', 'logger', 'system_log', 'shell_command',
   'python_script', 'pyscript', 'hacs', 'update', 'zha', 'mqtt', 'esphome', 'notify_events',
@@ -68,7 +68,7 @@ function domainOf(entityId) {
   return String(entityId || '').split('.')[0];
 }
 
-// Ações genéricas do domínio homeassistant que só ligam/desligam entidades.
+// Generic actions of the homeassistant domain that only turn entities on or off.
 const ASSIST_HA_GENERIC = new Set(['turn_on', 'turn_off', 'toggle', 'update_entity']);
 
 function serviceAllowed(domain, service) {
@@ -78,11 +78,11 @@ function serviceAllowed(domain, service) {
   return true;
 }
 
-/** No modo Assist: true se a ferramenta de escrita pode correr sem confirmação. */
-export function assistPermite(toolName, input = {}) {
+/** Assist mode: true if the write tool may run without confirmation. */
+export function assistAllows(toolName, input = {}) {
   if (!toolName.startsWith(MCP_PREFIX)) return false;
   const t = toolName.slice(MCP_PREFIX.length);
-  const semConfig = !input.config && !input.python_transform && !input.take_control_of_blueprint;
+  const noConfig = !input.config && !input.python_transform && !input.take_control_of_blueprint;
   switch (t) {
     case 'ha_call_service':
       if (input.ws_command) return false;
@@ -93,11 +93,11 @@ export function assistPermite(toolName, input = {}) {
       return ops.length > 0 && ops.every((o) => serviceAllowed(domainOf(o.entity_id), o.action));
     }
     case 'ha_config_set_script':
-      return semConfig && Boolean(input.run);
+      return noConfig && Boolean(input.run);
     case 'ha_config_set_scene':
-      return semConfig && input.activate === true;
+      return noConfig && input.activate === true;
     case 'ha_config_set_automation':
-      return semConfig && (input.enabled !== undefined || input.run_actions !== undefined);
+      return noConfig && (input.enabled !== undefined || input.run_actions !== undefined);
     case 'ha_set_todo_item':
       return true;
     default:
@@ -105,7 +105,8 @@ export function assistPermite(toolName, input = {}) {
   }
 }
 
-const NOMES = {
+// Labels of the confirmation card: [English, Portuguese].
+const LABELS = {
   ha_call_service: ['Run an action in Home Assistant', 'Executar uma ação no Home Assistant'],
   ha_bulk_control: ['Control several devices', 'Controlar vários dispositivos'],
   ha_config_set_automation: ['Create or change an automation', 'Criar ou alterar uma automatização'],
@@ -133,7 +134,7 @@ export function describeTool(toolName, lang = 'en') {
   const i = /^pt\b/i.test(String(lang)) ? 1 : 0;
   if (toolName.startsWith(MCP_PREFIX)) {
     const tname = toolName.slice(MCP_PREFIX.length);
-    return NOMES[tname]?.[i] || annotations.get(tname)?.title || tname;
+    return LABELS[tname]?.[i] || annotations.get(tname)?.title || tname;
   }
   const builtins = {
     Read: ['Read file', 'Ler ficheiro'], Edit: ['Edit file', 'Editar ficheiro'], Write: ['Write file', 'Escrever ficheiro'],
@@ -143,14 +144,14 @@ export function describeTool(toolName, lang = 'en') {
   return builtins[toolName]?.[i] || toolName;
 }
 
-// --- Cliente MCP mínimo (Streamable HTTP) só para ler a lista de ferramentas ---
+// --- Minimal MCP client (Streamable HTTP), only to read the list of tools ---
 
 function parseBody(text, contentType) {
   if ((contentType || '').includes('text/event-stream')) {
     const out = [];
     for (const line of text.split(/\r?\n/)) {
       if (line.startsWith('data:')) {
-        try { out.push(JSON.parse(line.slice(5).trim())); } catch { /* ignora */ }
+        try { out.push(JSON.parse(line.slice(5).trim())); } catch { /* ignore */ }
       }
     }
     return out;

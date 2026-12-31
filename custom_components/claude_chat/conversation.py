@@ -68,13 +68,13 @@ class ClaudeChatConversationEntity(conversation.ConversationEntity, conversation
         """Send the sentence to the app and return the answer."""
         user_id = user_input.context.user_id if user_input.context else None
         user = await self.hass.auth.async_get_user(user_id) if user_id else None
-        texto = await self._perguntar(user_input.text, chat_log.conversation_id, user_input.language, user)
+        answer = await self._ask(user_input.text, chat_log.conversation_id, user_input.language, user)
         chat_log.async_add_assistant_content_without_tools(
-            conversation.AssistantContent(agent_id=user_input.agent_id, content=texto)
+            conversation.AssistantContent(agent_id=user_input.agent_id, content=answer)
         )
         return conversation.async_get_result_from_chat_log(user_input, chat_log)
 
-    async def _perguntar(self, texto: str, conversa: str, idioma: str, user) -> str:
+    async def _ask(self, text: str, conversation_id: str, language: str, user) -> str:
         url = f"{self.entry.data[CONF_URL].rstrip('/')}/api/assist"
         # Who is speaking: voice satellites have no user and are treated as non-admin.
         headers = user_headers(
@@ -83,7 +83,9 @@ class ClaudeChatConversationEntity(conversation.ConversationEntity, conversation
             user.name if user else None,
             bool(user and user.is_admin),
         )
-        payload = {"texto": texto, "conversa": conversa, "idioma": idioma}
+        payload = {"text": text, "conversation_id": conversation_id, "language": language}
+        # The app is updated separately: up to version 0.5 it only read the Portuguese field names.
+        payload.update({"texto": text, "conversa": conversation_id, "idioma": language})
         session = async_get_clientsession(self.hass)
         try:
             async with asyncio.timeout(TIMEOUT):
@@ -92,8 +94,8 @@ class ClaudeChatConversationEntity(conversation.ConversationEntity, conversation
                     if resp.status == 401:
                         return "The Claude Chat app token is not valid. Reconfigure the integration."
                     if resp.status != 200:
-                        return data.get("erro") or f"The Claude Chat app returned error {resp.status}."
-                    return (data.get("resposta") or "").strip() or "OK."
+                        return data.get("error") or data.get("erro") or f"The Claude Chat app returned error {resp.status}."
+                    return (data.get("response") or data.get("resposta") or "").strip() or "OK."
         except TimeoutError:
             return "Claude took too long to answer."
         except (aiohttp.ClientError, ValueError) as err:

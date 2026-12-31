@@ -92,7 +92,7 @@ class ClaudeChatUIView(HomeAssistantView):
         data = _data(self.hass)
         session = data["sessions"].get(token) if data else None
         if not session or session["exp"] < time.monotonic():
-            return web.json_response({"erro": "session expired"}, status=401)
+            return web.json_response({"error": "session expired"}, status=401)
         session["exp"] = time.monotonic() + SESSION_TTL
 
         headers = user_headers(data["token"], session["user_id"], session["name"], session["admin"])
@@ -123,7 +123,7 @@ class ClaudeChatUIView(HomeAssistantView):
                 return web.Response(status=resp.status, body=content, headers=out)
         except (aiohttp.ClientError, TimeoutError) as err:
             _LOGGER.debug("Claude Chat app not reachable: %s", err)
-            return web.json_response({"erro": "Claude Chat app is not reachable"}, status=502)
+            return web.json_response({"error": "Claude Chat app is not reachable"}, status=502)
 
     async def _websocket(self, request: web.Request, target: str, headers: dict[str, str]) -> web.StreamResponse:
         server_ws = web.WebSocketResponse(heartbeat=30)

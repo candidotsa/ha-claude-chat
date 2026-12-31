@@ -16,12 +16,16 @@ server, and changes ask for your confirmation.
 | Option | Description |
 |---|---|
 | `mcp_url` | ha-mcp address, e.g. `http://172.30.32.1:9583/private_xxxx`. |
-| `modelo` | Model for new conversations: `opus`, `sonnet` or `haiku`. You can change it per conversation. |
-| `modelo_assist` | Model used by Home Assistant Assist (voice). `haiku` is the fastest. |
-| `idioma` | Interface and answer language: `auto` (follows Home Assistant), `en` or `pt`. |
-| `confirmar_alteracoes` | When on, Claude asks before changing anything in Home Assistant. |
+| `model` | Model for new conversations: `opus`, `sonnet` or `haiku`. You can change it per conversation. |
+| `assist_model` | Model used by Home Assistant Assist (voice). `haiku` is the fastest. |
+| `language` | Interface and answer language: `auto` (follows Home Assistant), `en` or `pt`. |
+| `confirm_changes` | When on, Claude asks before changing anything in Home Assistant. |
 | `anthropic_api_key` | Optional. Use an API key instead of your subscription (billed separately). |
-| `token_claude` | Optional. A token created with `claude setup-token`, instead of signing in. |
+| `claude_token` | Optional. A token created with `claude setup-token`, instead of signing in. |
+
+The Configuration tab shows these options translated into your Home Assistant language.
+Up to version 0.5 they had Portuguese keys (`modelo`, `idioma`…): after updating, the app copies
+your old values to the new keys on its first start, so you do not need to set them again.
 
 ## Signing in
 
@@ -40,7 +44,7 @@ it updates this file.
 Use the paperclip next to the message box, paste an image (Ctrl+V) or drag files into the chat.
 Photos (JPEG, PNG, WebP, GIF), PDFs (up to 20 MB) and text files (txt, csv, json, yaml, logs,
 up to 512 KB) are supported. Photos are reduced in the browser before upload. Attachments are
-stored in the app (`/data/anexos`) and deleted together with their conversation.
+stored in the app (`/data/attachments`) and deleted together with their conversation.
 
 ## Confirmations
 
@@ -66,7 +70,7 @@ disarm alarms, or change the instructions and the account.
 
 Through Assist, Claude only controls devices (turn on/off, adjust, run scripts, activate
 scenes). Changing configuration, unlocking locks or disarming alarms stays in the app, where
-you confirm. When `confirmar_alteracoes` is off, this limit does not apply. Assist
+you confirm. When `confirm_changes` is off, this limit does not apply. Assist
 conversations show up in the app history with the "Assist:" prefix.
 
 ## Notes

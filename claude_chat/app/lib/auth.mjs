@@ -17,7 +17,7 @@ export function claudeBin() {
     try {
       return require.resolve(c);
     } catch {
-      // tenta o seguinte
+      // try the next one
     }
   }
   return 'claude';
@@ -25,7 +25,7 @@ export function claudeBin() {
 
 function stripAnsi(s) {
   return s
-    .replace(/\x1b\]8;[^\x07\x1b]*(\x07|\x1b\\)/g, '') // hiperligações OSC 8
+    .replace(/\x1b\]8;[^\x07\x1b]*(\x07|\x1b\\)/g, '') // OSC 8 hyperlinks
     .replace(/\x1b\][^\x07]*\x07/g, '')
     .replace(/\x1b\[[0-9;?]*[ -/]*[@-~]/g, '')
     .replace(/\r/g, '');
@@ -46,10 +46,10 @@ export function authStatus() {
         method: st.authMethod || 'none',
         email: st.email || st.account?.email || null,
         expires: st.loginExpiresAt || null,
-        viaOpcao: null,
+        viaOption: null,
       };
-      if (opts.anthropic_api_key) out.viaOpcao = 'api_key';
-      else if (opts.token_claude) out.viaOpcao = 'token';
+      if (opts.anthropic_api_key) out.viaOption = 'api_key';
+      else if (opts.claude_token) out.viaOption = 'token';
       resolve(out);
     });
   });
@@ -59,7 +59,7 @@ let login = null; // { proc, output, url, done, ok }
 
 export function loginStart() {
   if (login && !login.done) {
-    try { login.proc.kill('SIGTERM'); } catch { /* já terminou */ }
+    try { login.proc.kill('SIGTERM'); } catch { /* already ended */ }
   }
   const cmd = `${claudeBin()} auth login --claudeai`;
   const proc = spawn('script', ['-qfec', cmd, '/dev/null'], {
@@ -92,7 +92,7 @@ export function loginStart() {
     const tick = () => {
       if (state.url) return resolve({ ok: true, url: state.url });
       if (state.done || Date.now() - t0 > 25000) {
-        return resolve({ ok: false, error: 'auth_no_link', detalhe: state.output.slice(-800) });
+        return resolve({ ok: false, error: 'auth_no_link', detail: state.output.slice(-800) });
       }
       setTimeout(tick, 250);
     };
@@ -112,15 +112,15 @@ export function loginCode(code) {
     const tick = async () => {
       if (state.done) {
         const st = await authStatus();
-        return resolve({ ok: st.loggedIn, error: st.loggedIn ? null : 'auth_code_rejected', detalhe: state.output.slice(before).slice(-800) });
+        return resolve({ ok: st.loggedIn, error: st.loggedIn ? null : 'auth_code_rejected', detail: state.output.slice(before).slice(-800) });
       }
       if (Date.now() - t0 > 45000) {
         const st = await authStatus();
         if (st.loggedIn) {
-          try { state.proc.kill('SIGTERM'); } catch { /* ignora */ }
+          try { state.proc.kill('SIGTERM'); } catch { /* ignore */ }
           return resolve({ ok: true });
         }
-        return resolve({ ok: false, error: 'auth_no_reply', detalhe: state.output.slice(before).slice(-800) });
+        return resolve({ ok: false, error: 'auth_no_reply', detail: state.output.slice(before).slice(-800) });
       }
       setTimeout(tick, 300);
     };
@@ -131,7 +131,7 @@ export function loginCode(code) {
 export function logout() {
   return new Promise((resolve) => {
     execFile(claudeBin(), ['auth', 'logout'], { timeout: 20000, env: process.env }, (err, stdout, stderr) => {
-      resolve({ ok: !err, detalhe: stripAnsi(`${stdout}${stderr}`).trim() });
+      resolve({ ok: !err, detail: stripAnsi(`${stdout}${stderr}`).trim() });
     });
   });
 }

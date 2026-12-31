@@ -74,7 +74,7 @@ export function answerLanguage(tag) {
     const name = new Intl.DisplayNames(['en'], { type: 'language' }).of(tg);
     if (name && name !== tg) return name;
   } catch {
-    // tag inválida
+    // invalid tag
   }
   return 'the language the user writes in';
 }

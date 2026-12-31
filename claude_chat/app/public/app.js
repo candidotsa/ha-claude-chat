@@ -21,7 +21,7 @@
       save: 'Save', test_connection: 'Test connection',
       no_convs: 'No conversations yet.', yesterday: 'yesterday', delete_conv: 'Delete conversation', confirm_delete: 'Delete the conversation "{t}"?',
       req: 'Request', res: 'Result', approved: 'approved ·',
-      st_ok: 'done', st_erro: 'error', st_recusada: 'declined', st_interrompida: 'stopped',
+      st_ok: 'done', st_error: 'error', st_declined: 'declined', st_stopped: 'stopped',
       wants: 'Claude wants to: {x}', details: 'See details', allow: 'Allow', decline: 'Decline', allow_all: 'Allow everything in this request',
       no_conn: 'No connection to the app. Try again in a moment.', conn_lost: 'Connection to the app lost. Retrying…', typing: 'Claude is working',
       banner_login: 'The app is not signed in to your Claude account yet.',
@@ -61,7 +61,7 @@
       save: 'Guardar', test_connection: 'Testar ligação',
       no_convs: 'Ainda sem conversas.', yesterday: 'ontem', delete_conv: 'Apagar conversa', confirm_delete: 'Apagar a conversa "{t}"?',
       req: 'Pedido', res: 'Resultado', approved: 'aprovada ·',
-      st_ok: 'feito', st_erro: 'erro', st_recusada: 'recusada', st_interrompida: 'interrompida',
+      st_ok: 'feito', st_error: 'erro', st_declined: 'recusada', st_stopped: 'interrompida',
       wants: 'O Claude quer: {x}', details: 'Ver detalhes', allow: 'Permitir', decline: 'Recusar', allow_all: 'Permitir tudo neste pedido',
       no_conn: 'Sem ligação à app. Tenta de novo daqui a pouco.', conn_lost: 'Ligação à app perdida. A tentar de novo…', typing: 'O Claude está a trabalhar',
       banner_login: 'A app ainda não tem sessão iniciada na tua conta Claude.',
@@ -131,8 +131,8 @@
   };
 
   const S = {
-    convId: null, conv: null, lista: [], running: new Set(), estado: null, modeloNovo: null,
-    ws: null, wsOpen: false, retry: 1000, refSeq: 0, anexos: [],
+    convId: null, conv: null, convs: [], running: new Set(), state: null, newModel: null,
+    ws: null, wsOpen: false, retry: 1000, refSeq: 0, attachments: [],
   };
 
   const ICON = {
@@ -150,7 +150,7 @@
     });
     const j = await r.json().catch(() => ({}));
     if (r.status === 401 && EMBED) toParent('claude-chat:reauth');
-    if (!r.ok) throw new Error(j.erro || r.statusText);
+    if (!r.ok) throw new Error(j.error || j.erro || r.statusText); // "erro": integration 0.5
     return j;
   }
 
@@ -185,14 +185,14 @@
     ws.onopen = () => {
       S.wsOpen = true;
       S.retry = 1000;
-      setBanner('ligacao', null);
-      if (S.convId) wsSend({ t: 'abrir', conv: S.convId });
-      loadLista();
+      setBanner('connection', null);
+      if (S.convId) wsSend({ t: 'open', conv: S.convId });
+      loadConvList();
     };
     ws.onclose = () => {
       S.wsOpen = false;
-      if (EMBED) api('api/estado').catch(() => {});
-      setBanner('ligacao', { tipo: 'erro', texto: tr('conn_lost') });
+      if (EMBED) api('api/state').catch(() => {});
+      setBanner('connection', { kind: 'error', text: tr('conn_lost') });
       setTimeout(connect, S.retry);
       S.retry = Math.min(S.retry * 2, 10000);
     };
@@ -205,25 +205,25 @@
 
   function onMessage(m) {
     switch (m.t) {
-      case 'ola':
-        S.running = new Set(m.a_correr || []);
-        renderLista();
+      case 'hello':
+        S.running = new Set(m.running || []);
+        renderConvList();
         break;
-      case 'conversa':
+      case 'conversation':
         if (!m.conv) {
-          if (S.convId) novaConversa();
+          if (S.convId) newConv();
           break;
         }
         if (m.conv.id !== S.convId) break;
         S.conv = m.conv;
         if (m.conv.running) S.running.add(m.conv.id); else S.running.delete(m.conv.id);
-        renderConversa();
+        renderConv();
         break;
-      case 'enviado':
+      case 'sent':
         if (!S.convId && m.conv) {
           S.convId = m.conv;
           store.set('claude-chat-conv', m.conv);
-          renderLista();
+          renderConvList();
         }
         break;
       case 'item':
@@ -238,20 +238,20 @@
           }
         }
         break;
-      case 'a_correr':
+      case 'running':
         if (m.running) S.running.add(m.conv); else S.running.delete(m.conv);
         if (S.conv && m.conv === S.convId) {
           S.conv.running = m.running;
           updateComposer();
           updateTyping();
         }
-        renderLista();
+        renderConvList();
         break;
-      case 'lista_alterada':
-        loadLista();
+      case 'list_changed':
+        loadConvList();
         break;
-      case 'erro':
-        toastErro(I18N.en[m.texto] ? tr(m.texto) : m.texto);
+      case 'error':
+        toastError(I18N.en[m.text] ? tr(m.text) : m.text);
         break;
       default:
         break;
@@ -259,19 +259,19 @@
   }
 
   // ---------------- conversation list ----------------
-  let listaTimer = null;
-  function loadLista() {
-    clearTimeout(listaTimer);
-    listaTimer = setTimeout(async () => {
+  let listTimer = null;
+  function loadConvList() {
+    clearTimeout(listTimer);
+    listTimer = setTimeout(async () => {
       try {
-        S.lista = await api('api/conversas');
-        S.lista.forEach((c) => { if (c.running) S.running.add(c.id); });
-        renderLista();
+        S.convs = await api('api/conversations');
+        S.convs.forEach((c) => { if (c.running) S.running.add(c.id); });
+        renderConvList();
         if (S.conv) {
-          const c = S.lista.find((x) => x.id === S.convId);
+          const c = S.convs.find((x) => x.id === S.convId);
           if (c && c.title !== S.conv.title) {
             S.conv.title = c.title;
-            renderTopo();
+            renderTopbar();
           }
         }
       } catch (e) {
@@ -280,131 +280,131 @@
     }, 150);
   }
 
-  function quando(ts) {
+  function when(ts) {
     const loc = UI === 'pt' ? 'pt-PT' : undefined;
     const d = new Date(ts);
     const now = new Date();
-    const dia = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
-    const diff = (dia(now) - dia(d)) / 86400000;
+    const day = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+    const diff = (day(now) - day(d)) / 86400000;
     if (diff === 0) return d.toLocaleTimeString(loc, { hour: '2-digit', minute: '2-digit' });
     if (diff === 1) return tr('yesterday');
     if (diff < 7) return d.toLocaleDateString(loc, { weekday: 'short' });
     return d.toLocaleDateString(loc, { day: '2-digit', month: '2-digit' });
   }
 
-  const tituloDe = (c) => c.title || tr('new_chat');
+  const titleOf = (c) => c.title || tr('new_chat');
 
-  function renderLista() {
-    const nav = $('#lista');
+  function renderConvList() {
+    const nav = $('#conv-list');
     nav.innerHTML = '';
-    if (!S.lista.length) {
-      nav.append(el('div', 'lista-vazia', esc(tr('no_convs'))));
+    if (!S.convs.length) {
+      nav.append(el('div', 'list-empty', esc(tr('no_convs'))));
       return;
     }
-    for (const c of S.lista) {
-      const b = el('button', `conv${c.id === S.convId ? ' ativa' : ''}`);
+    for (const c of S.convs) {
+      const b = el('button', `conv${c.id === S.convId ? ' active' : ''}`);
       b.type = 'button';
-      b.title = tituloDe(c);
+      b.title = titleOf(c);
       if (S.running.has(c.id)) b.append(el('span', 'spin'));
-      b.append(el('span', 'nome', esc(tituloDe(c))));
-      b.append(el('span', 'quando', esc(quando(c.updated))));
-      const del = el('span', 'apagar', ICON.trash);
+      b.append(el('span', 'name', esc(titleOf(c))));
+      b.append(el('span', 'when', esc(when(c.updated))));
+      const del = el('span', 'delete', ICON.trash);
       del.setAttribute('role', 'button');
       del.setAttribute('aria-label', tr('delete_conv'));
       del.addEventListener('click', async (ev) => {
         ev.stopPropagation();
-        if (!window.confirm(tr('confirm_delete', { t: tituloDe(c) }))) return;
+        if (!window.confirm(tr('confirm_delete', { t: titleOf(c) }))) return;
         try {
-          await api(`api/conversas/${c.id}`, { method: 'DELETE' });
-          if (c.id === S.convId) novaConversa();
-          loadLista();
+          await api(`api/conversations/${c.id}`, { method: 'DELETE' });
+          if (c.id === S.convId) newConv();
+          loadConvList();
         } catch (e) {
-          toastErro(e.message);
+          toastError(e.message);
         }
       });
       b.append(del);
-      b.addEventListener('click', () => abrirConversa(c.id));
+      b.addEventListener('click', () => openConv(c.id));
       nav.append(b);
     }
   }
 
   // ---------------- conversation ----------------
-  function abrirConversa(id) {
+  function openConv(id) {
     S.convId = id;
     S.conv = null;
     store.set('claude-chat-conv', id);
-    $('#mensagens').innerHTML = '';
-    $('#vazio').hidden = true;
-    renderLista();
-    fecharMenu();
-    if (!wsSend({ t: 'abrir', conv: id })) {
-      api(`api/conversas/${id}`).then((c) => {
+    $('#messages').innerHTML = '';
+    $('#empty').hidden = true;
+    renderConvList();
+    closeMenu();
+    if (!wsSend({ t: 'open', conv: id })) {
+      api(`api/conversations/${id}`).then((c) => {
         if (S.convId === id) {
           S.conv = c;
-          renderConversa();
+          renderConv();
         }
-      }).catch(() => novaConversa());
+      }).catch(() => newConv());
     }
   }
 
-  function novaConversa() {
+  function newConv() {
     S.convId = null;
     S.conv = null;
-    S.modeloNovo = null;
+    S.newModel = null;
     store.set('claude-chat-conv', null);
-    wsSend({ t: 'abrir', conv: null });
-    $('#mensagens').innerHTML = '';
-    $('#vazio').hidden = false;
-    renderTopo();
+    wsSend({ t: 'open', conv: null });
+    $('#messages').innerHTML = '';
+    $('#empty').hidden = false;
+    renderTopbar();
     updateComposer();
-    renderLista();
-    fecharMenu();
-    $('#entrada').focus();
+    renderConvList();
+    closeMenu();
+    $('#input').focus();
   }
 
-  function renderTopo() {
-    $('#titulo').textContent = S.conv ? tituloDe(S.conv) : tr('new_chat');
-    const padrao = S.estado?.modelo || 'sonnet';
-    $('#sel-modelo').value = (S.conv && S.conv.model) || S.modeloNovo || padrao;
+  function renderTopbar() {
+    $('#title').textContent = S.conv ? titleOf(S.conv) : tr('new_chat');
+    const fallback = S.state?.model || 'sonnet';
+    $('#sel-model').value = (S.conv && S.conv.model) || S.newModel || fallback;
   }
 
-  function renderConversa() {
-    const box = $('#mensagens');
+  function renderConv() {
+    const box = $('#messages');
     box.innerHTML = '';
-    $('#vazio').hidden = Boolean(S.conv && S.conv.items.length);
+    $('#empty').hidden = Boolean(S.conv && S.conv.items.length);
     if (S.conv) for (const it of S.conv.items) box.append(renderItem(it));
-    renderTopo();
+    renderTopbar();
     updateComposer();
     updateTyping();
-    scrollFim(true);
+    scrollToEnd(true);
   }
 
   function upsertItem(item) {
     const items = S.conv.items;
     const i = items.findIndex((x) => x.id === item.id);
     if (i >= 0) items[i] = item; else items.push(item);
-    $('#vazio').hidden = true;
-    const box = $('#mensagens');
+    $('#empty').hidden = true;
+    const box = $('#messages');
     const old = box.querySelector(`[data-id="${CSS.escape(item.id)}"]`);
     const node = renderItem(item);
-    const perto = estaPertoDoFim();
+    const near = nearBottom();
     if (old) old.replaceWith(node); else box.insertBefore(node, $('#typing') || null);
     updateTyping();
-    if (perto) scrollFim();
+    if (near) scrollToEnd();
   }
 
-  const pendentes = new Set();
+  const toRender = new Set();
   let raf = null;
   function scheduleRender(item) {
-    pendentes.add(item);
+    toRender.add(item);
     if (raf) return;
     raf = requestAnimationFrame(() => {
       raf = null;
-      const perto = estaPertoDoFim();
-      for (const queued of pendentes) {
+      const near = nearBottom();
+      for (const queued of toRender) {
         // The item may have been replaced by its final version meanwhile: use the current one.
         const it = (S.conv && S.conv.items.find((x) => x.id === queued.id)) || queued;
-        const node = $('#mensagens').querySelector(`[data-id="${CSS.escape(it.id)}"]`);
+        const node = $('#messages').querySelector(`[data-id="${CSS.escape(it.id)}"]`);
         if (node) {
           node.innerHTML = md(it.text);
           node.classList.toggle('cursor', !it.final);
@@ -412,13 +412,13 @@
           upsertItem(it);
         }
       }
-      pendentes.clear();
+      toRender.clear();
       updateTyping();
-      if (perto) scrollFim();
+      if (near) scrollToEnd();
     });
   }
 
-  function resumoInput(name, input) {
+  function inputSummary(name, input) {
     if (!input || typeof input !== 'object') return '';
     const short = name.replace(/^mcp__ha__/, '');
     const parts = [];
@@ -445,28 +445,28 @@
     let node;
     switch (it.type) {
       case 'user': {
-        node = el('div', `msg-user${it.text ? '' : ' so-anexos'}`);
-        if (it.anexos && it.anexos.length) {
-          const box = el('div', 'anexos-msg');
-          for (const a of it.anexos) {
-            const url = `${base}api/anexos/${a.id}`;
+        node = el('div', `msg-user${it.text ? '' : ' only-attachments'}`);
+        if (it.attachments && it.attachments.length) {
+          const box = el('div', 'msg-attachments');
+          for (const a of it.attachments) {
+            const url = `${base}api/attachments/${a.id}`;
             if (a.kind === 'image') {
-              const link = el('a', 'foto');
+              const link = el('a', 'photo');
               link.href = url;
               link.target = '_blank';
               link.rel = 'noopener';
               const img = el('img');
               img.src = url;
-              img.alt = a.nome;
+              img.alt = a.name;
               img.loading = 'lazy';
               link.append(img);
               box.append(link);
             } else {
-              const link = el('a', 'ficheiro', ICON.file);
+              const link = el('a', 'file-link', ICON.file);
               link.href = url;
               link.target = '_blank';
               link.rel = 'noopener';
-              link.append(el('span', null, esc(a.nome)));
+              link.append(el('span', null, esc(a.name)));
               box.append(link);
             }
           }
@@ -475,96 +475,96 @@
         if (it.text) node.append(document.createTextNode(it.text));
         break;
       }
-      case 'texto':
-        node = el('div', `msg-texto${it.final ? '' : ' cursor'}`, md(it.text));
+      case 'text':
+        node = el('div', `msg-text${it.final ? '' : ' cursor'}`, md(it.text));
         break;
-      case 'ferramenta':
-        node = it.aprovacao === 'pendente' ? renderAprovacao(it) : renderFerramenta(it);
+      case 'tool':
+        node = it.approval === 'pending' ? renderApproval(it) : renderTool(it);
         break;
-      case 'aviso':
-        node = el('div', 'aviso');
+      case 'notice':
+        node = el('div', 'notice');
         node.textContent = it.text;
         break;
-      case 'erro':
-        node = el('div', 'erro-msg');
+      case 'error':
+        node = el('div', 'error-msg');
         node.textContent = it.text;
         break;
       default:
-        node = el('div', 'aviso');
+        node = el('div', 'notice');
         node.textContent = it.text || '';
     }
     node.dataset.id = it.id;
     return node;
   }
 
-  function renderFerramenta(it) {
-    const wrap = el('div', 'ferramenta');
+  function renderTool(it) {
+    const wrap = el('div', 'tool');
     const det = el('details');
     const sum = el('summary');
     sum.innerHTML = ICON.tool;
     const label = it.label || String(it.name || '').replace(/^mcp__ha__/, '');
     sum.append(el('span', 'lbl', esc(label)));
-    if (it.aprovacao === 'permitida') sum.append(el('span', 'estado', esc(tr('approved'))));
-    if (it.status === 'a_correr') sum.append(el('span', 'spin'));
-    else if (I18N.en[`st_${it.status}`]) sum.append(el('span', `estado ${it.status}`, esc(tr(`st_${it.status}`))));
+    if (it.approval === 'allowed') sum.append(el('span', 'state', esc(tr('approved'))));
+    if (it.status === 'running') sum.append(el('span', 'spin'));
+    else if (I18N.en[`st_${it.status}`]) sum.append(el('span', `state ${it.status}`, esc(tr(`st_${it.status}`))));
     det.append(sum);
-    const corpo = el('div', 'corpo');
-    corpo.append(el('h4', null, esc(tr('req'))));
+    const bodyEl = el('div', 'tool-body');
+    bodyEl.append(el('h4', null, esc(tr('req'))));
     const pre1 = el('pre');
     pre1.textContent = `${it.name}\n${pretty(it.input)}`;
-    corpo.append(pre1);
+    bodyEl.append(pre1);
     if (it.result != null && it.result !== '') {
-      corpo.append(el('h4', null, esc(tr('res'))));
+      bodyEl.append(el('h4', null, esc(tr('res'))));
       const pre2 = el('pre');
       pre2.textContent = pretty(it.result);
-      corpo.append(pre2);
+      bodyEl.append(pre2);
     }
-    det.append(corpo);
+    det.append(bodyEl);
     wrap.append(det);
     return wrap;
   }
 
-  function renderAprovacao(it) {
-    const box = el('div', 'aprovar');
+  function renderApproval(it) {
+    const box = el('div', 'approve');
     const label = it.label || String(it.name || '').replace(/^mcp__ha__/, '');
     box.append(el('div', 'q', esc(tr('wants', { x: label }))));
-    const r = resumoInput(it.name, it.input);
-    if (r) box.append(el('div', 'resumo', r));
+    const r = inputSummary(it.name, it.input);
+    if (r) box.append(el('div', 'input-summary', r));
     const det = el('details');
     det.append(el('summary', null, esc(tr('details'))));
     const pre = el('pre');
     pre.textContent = `${it.name}\n${pretty(it.input)}`;
     det.append(pre);
     box.append(det);
-    const bt = el('div', 'botoes');
-    const mk = (key, cls, decisao) => {
+    const bt = el('div', 'buttons');
+    const mk = (key, cls, decision) => {
       const b = el('button', cls, esc(tr(key)));
       b.type = 'button';
       b.addEventListener('click', () => {
         bt.querySelectorAll('button').forEach((x) => { x.disabled = true; });
-        if (!wsSend({ t: 'aprovar', conv: S.convId, id: it.id, decisao })) {
-          toastErro(tr('no_conn'));
+        if (!wsSend({ t: 'approve', conv: S.convId, id: it.id, decision })) {
+          toastError(tr('no_conn'));
           bt.querySelectorAll('button').forEach((x) => { x.disabled = false; });
         }
       });
       return b;
     };
-    bt.append(mk('allow', 'btn-primary', 'permitir'), mk('decline', 'btn-ghost', 'recusar'), mk('allow_all', 'btn-ghost', 'sempre'));
+    bt.append(mk('allow', 'btn-primary', 'allow'), mk('decline', 'btn-ghost', 'decline'), mk('allow_all', 'btn-ghost', 'always'));
     box.append(bt);
     return box;
   }
 
   function updateTyping() {
-    const box = $('#mensagens');
+    const box = $('#messages');
     let tEl = $('#typing');
     const running = Boolean(S.conv && S.running.has(S.conv.id));
     const items = S.conv ? S.conv.items : [];
     const last = items[items.length - 1];
-    const streaming = last && last.type === 'texto' && !last.final;
-    const waiting = items.some((x) => x.type === 'ferramenta' && x.aprovacao === 'pendente');
+    const streaming = last && last.type === 'text' && !last.final;
+    const waiting = items.some((x) => x.type === 'tool' && x.approval === 'pending');
     const show = running && !streaming && !waiting;
     if (show && !tEl) {
-      tEl = el('div', 'a-escrever', '<i></i><i></i><i></i>');
+      tEl = el('div', 'typing-dots', '<i></i><i></i><i></i>');
       tEl.id = 'typing';
       tEl.setAttribute('aria-label', tr('typing'));
       box.append(tEl);
@@ -575,12 +575,12 @@
     }
   }
 
-  function estaPertoDoFim() {
-    const c = $('#conversa');
+  function nearBottom() {
+    const c = $('#conversation');
     return c.scrollHeight - c.scrollTop - c.clientHeight < 140;
   }
-  function scrollFim(instant) {
-    const c = $('#conversa');
+  function scrollToEnd(instant) {
+    const c = $('#conversation');
     if (instant) {
       c.style.scrollBehavior = 'auto';
       c.scrollTop = c.scrollHeight;
@@ -589,41 +589,41 @@
   }
 
   // ---------------- composer ----------------
-  const entrada = $('#entrada');
+  const inputBox = $('#input');
   function autosize() {
-    entrada.style.height = 'auto';
-    entrada.style.height = `${Math.min(entrada.scrollHeight, window.innerHeight * 0.4)}px`;
+    inputBox.style.height = 'auto';
+    inputBox.style.height = `${Math.min(inputBox.scrollHeight, window.innerHeight * 0.4)}px`;
   }
   function updateComposer() {
     const running = Boolean(S.convId && S.running.has(S.convId));
-    const prontos = S.anexos.filter((a) => a.meta).length;
-    const aEnviar = S.anexos.some((a) => a.estado === 'a_enviar');
-    $('#btn-enviar').hidden = running;
-    $('#btn-parar').hidden = !running;
-    $('#btn-enviar').disabled = aEnviar || (!entrada.value.trim() && !prontos);
+    const ready = S.attachments.filter((a) => a.meta).length;
+    const uploading = S.attachments.some((a) => a.state === 'uploading');
+    $('#btn-send').hidden = running;
+    $('#btn-stop').hidden = !running;
+    $('#btn-send').disabled = uploading || (!inputBox.value.trim() && !ready);
   }
-  function enviar(texto) {
-    const tx = (texto ?? entrada.value).trim();
-    const ids = S.anexos.filter((a) => a.meta).map((a) => a.meta.id);
+  function sendMessage(text) {
+    const tx = (text ?? inputBox.value).trim();
+    const ids = S.attachments.filter((a) => a.meta).map((a) => a.meta.id);
     if (!tx && !ids.length) return;
-    if (S.anexos.some((a) => a.estado === 'a_enviar')) return;
+    if (S.attachments.some((a) => a.state === 'uploading')) return;
     if (S.convId && S.running.has(S.convId)) return;
-    const modelo = $('#sel-modelo').value;
-    const ok = wsSend({ t: 'enviar', conv: S.convId, texto: tx, anexos: ids, modelo, lang: LANG_TAG, ref: ++S.refSeq });
+    const model = $('#sel-model').value;
+    const ok = wsSend({ t: 'send', conv: S.convId, text: tx, attachments: ids, model, lang: LANG_TAG, ref: ++S.refSeq });
     if (!ok) {
-      toastErro(tr('no_conn'));
+      toastError(tr('no_conn'));
       return;
     }
-    entrada.value = '';
-    limparAnexos();
+    inputBox.value = '';
+    clearAttachments();
     autosize();
     updateComposer();
-    $('#vazio').hidden = true;
+    $('#empty').hidden = true;
   }
 
   // ---------------- attachments ----------------
   // Photos are reduced in the browser (Claude works best up to ~1568 px) before upload.
-  async function reduzirImagem(file) {
+  async function shrinkImage(file) {
     if (!/^image\//.test(file.type) || file.type === 'image/gif') return file;
     try {
       const bmp = await createImageBitmap(file);
@@ -636,207 +636,207 @@
       c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
       const blob = await new Promise((r) => c.toBlob(r, 'image/jpeg', 0.85));
       if (!blob) return file;
-      return new File([blob], `${file.name.replace(/\.[^.]+$/, '') || 'foto'}.jpg`, { type: 'image/jpeg' });
+      return new File([blob], `${file.name.replace(/\.[^.]+$/, '') || 'photo'}.jpg`, { type: 'image/jpeg' });
     } catch {
       return file;
     }
   }
 
-  async function adicionarFicheiros(lista) {
-    for (const original of Array.from(lista || []).slice(0, 10)) {
-      const a = { tmp: Math.random().toString(36).slice(2), nome: original.name || 'foto.jpg', estado: 'a_enviar', meta: null, preview: null };
+  async function addFiles(fileList) {
+    for (const original of Array.from(fileList || []).slice(0, 10)) {
+      const a = { tmp: Math.random().toString(36).slice(2), name: original.name || 'photo.jpg', state: 'uploading', meta: null, preview: null };
       if (/^image\//.test(original.type)) a.preview = URL.createObjectURL(original);
-      S.anexos.push(a);
-      renderAnexos();
+      S.attachments.push(a);
+      renderAttachments();
       updateComposer();
       try {
-        const file = await reduzirImagem(original);
-        const r = await fetch(`${base}api/anexos`, {
+        const file = await shrinkImage(original);
+        const r = await fetch(`${base}api/attachments`, {
           method: 'POST',
-          headers: { 'Content-Type': file.type || 'application/octet-stream', 'X-File-Name': encodeURIComponent(file.name || a.nome) },
+          headers: { 'Content-Type': file.type || 'application/octet-stream', 'X-File-Name': encodeURIComponent(file.name || a.name) },
           body: file,
         });
         const j = await r.json().catch(() => ({}));
         if (r.status === 401 && EMBED) toParent('claude-chat:reauth');
         if (!r.ok) {
-          const key = j.erro === 'unsupported' ? 'up_unsupported' : j.erro === 'too_big' ? 'up_too_big' : 'up_failed';
-          throw new Error(tr(key, { n: a.nome }));
+          const key = j.error === 'unsupported' ? 'up_unsupported' : j.error === 'too_big' ? 'up_too_big' : 'up_failed';
+          throw new Error(tr(key, { n: a.name }));
         }
         a.meta = j;
-        a.estado = 'ok';
+        a.state = 'ok';
       } catch (e) {
-        a.estado = 'erro';
-        toastErro(e.message || tr('up_failed', { n: a.nome }));
-        setTimeout(() => removerAnexo(a.tmp), 4000);
+        a.state = 'error';
+        toastError(e.message || tr('up_failed', { n: a.name }));
+        setTimeout(() => removeAttachment(a.tmp), 4000);
       }
-      renderAnexos();
+      renderAttachments();
       updateComposer();
     }
   }
 
-  function removerAnexo(tmp) {
-    const i = S.anexos.findIndex((a) => a.tmp === tmp);
+  function removeAttachment(tmp) {
+    const i = S.attachments.findIndex((a) => a.tmp === tmp);
     if (i < 0) return;
-    if (S.anexos[i].preview) URL.revokeObjectURL(S.anexos[i].preview);
-    S.anexos.splice(i, 1);
-    renderAnexos();
+    if (S.attachments[i].preview) URL.revokeObjectURL(S.attachments[i].preview);
+    S.attachments.splice(i, 1);
+    renderAttachments();
     updateComposer();
   }
 
-  function limparAnexos() {
-    for (const a of S.anexos) if (a.preview) URL.revokeObjectURL(a.preview);
-    S.anexos = [];
-    renderAnexos();
+  function clearAttachments() {
+    for (const a of S.attachments) if (a.preview) URL.revokeObjectURL(a.preview);
+    S.attachments = [];
+    renderAttachments();
   }
 
-  function renderAnexos() {
-    const box = $('#anexos-lista');
+  function renderAttachments() {
+    const box = $('#attach-list');
     box.innerHTML = '';
-    box.hidden = !S.anexos.length;
-    for (const a of S.anexos) {
-      const chip = el('div', `anexo${a.preview ? ' img' : ''}${a.estado === 'a_enviar' ? ' a-enviar' : ''}${a.estado === 'erro' ? ' erro' : ''}`);
-      chip.title = a.nome;
+    box.hidden = !S.attachments.length;
+    for (const a of S.attachments) {
+      const chip = el('div', `attachment${a.preview ? ' img' : ''}${a.state === 'uploading' ? ' uploading' : ''}${a.state === 'error' ? ' error' : ''}`);
+      chip.title = a.name;
       if (a.preview) {
         const img = el('img');
         img.src = a.preview;
-        img.alt = a.nome;
+        img.alt = a.name;
         chip.append(img);
       } else {
         chip.innerHTML = ICON.file;
-        chip.append(el('span', 'nome-f', esc(a.nome)));
+        chip.append(el('span', 'file-name', esc(a.name)));
       }
-      if (a.estado === 'a_enviar') chip.append(el('span', 'spin'));
-      const x = el('button', 'tir', '×');
+      if (a.state === 'uploading') chip.append(el('span', 'spin'));
+      const x = el('button', 'remove', '×');
       x.type = 'button';
       x.setAttribute('aria-label', tr('remove'));
-      x.addEventListener('click', () => removerAnexo(a.tmp));
+      x.addEventListener('click', () => removeAttachment(a.tmp));
       chip.append(x);
       box.append(chip);
     }
   }
 
-  $('#btn-anexar').addEventListener('click', () => $('#ficheiros').click());
-  $('#ficheiros').addEventListener('change', (e) => {
-    adicionarFicheiros(e.target.files);
+  $('#btn-attach').addEventListener('click', () => $('#files').click());
+  $('#files').addEventListener('change', (e) => {
+    addFiles(e.target.files);
     e.target.value = '';
   });
-  entrada.addEventListener('paste', (e) => {
+  inputBox.addEventListener('paste', (e) => {
     const fs = e.clipboardData && e.clipboardData.files;
     if (fs && fs.length) {
       e.preventDefault();
-      adicionarFicheiros(fs);
+      addFiles(fs);
     }
   });
-  let arrastos = 0;
-  const principal = $('#main');
-  principal.addEventListener('dragenter', (e) => {
+  let dragDepth = 0;
+  const mainEl = $('#main');
+  mainEl.addEventListener('dragenter', (e) => {
     if (!e.dataTransfer || !Array.from(e.dataTransfer.types || []).includes('Files')) return;
-    arrastos += 1;
-    $('#largar').hidden = false;
+    dragDepth += 1;
+    $('#drop').hidden = false;
   });
-  principal.addEventListener('dragleave', () => {
-    arrastos = Math.max(0, arrastos - 1);
-    if (!arrastos) $('#largar').hidden = true;
+  mainEl.addEventListener('dragleave', () => {
+    dragDepth = Math.max(0, dragDepth - 1);
+    if (!dragDepth) $('#drop').hidden = true;
   });
-  principal.addEventListener('dragover', (e) => {
+  mainEl.addEventListener('dragover', (e) => {
     if (e.dataTransfer && Array.from(e.dataTransfer.types || []).includes('Files')) e.preventDefault();
   });
-  principal.addEventListener('drop', (e) => {
-    arrastos = 0;
-    $('#largar').hidden = true;
+  mainEl.addEventListener('drop', (e) => {
+    dragDepth = 0;
+    $('#drop').hidden = true;
     if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length) {
       e.preventDefault();
-      adicionarFicheiros(e.dataTransfer.files);
+      addFiles(e.dataTransfer.files);
     }
   });
-  entrada.addEventListener('input', () => {
+  inputBox.addEventListener('input', () => {
     autosize();
     updateComposer();
   });
-  const toque = window.matchMedia('(pointer: coarse)').matches;
-  entrada.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && !toque) {
+  const touch = window.matchMedia('(pointer: coarse)').matches;
+  inputBox.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && !touch) {
       e.preventDefault();
-      enviar();
+      sendMessage();
     }
   });
-  $('#compositor').addEventListener('submit', (e) => {
+  $('#composer').addEventListener('submit', (e) => {
     e.preventDefault();
-    enviar();
+    sendMessage();
   });
-  $('#btn-parar').addEventListener('click', () => wsSend({ t: 'parar', conv: S.convId }));
-  document.querySelectorAll('.sugestoes .chip').forEach((b) => b.addEventListener('click', () => enviar(b.textContent)));
-  $('#sel-modelo').addEventListener('change', (e) => {
+  $('#btn-stop').addEventListener('click', () => wsSend({ t: 'stop', conv: S.convId }));
+  document.querySelectorAll('.suggestions .chip').forEach((b) => b.addEventListener('click', () => sendMessage(b.textContent)));
+  $('#sel-model').addEventListener('change', (e) => {
     const v = e.target.value;
     if (S.convId) {
-      wsSend({ t: 'modelo', conv: S.convId, modelo: v });
+      wsSend({ t: 'model', conv: S.convId, model: v });
       if (S.conv) S.conv.model = v;
-    } else S.modeloNovo = v;
+    } else S.newModel = v;
   });
-  $('#btn-nova').addEventListener('click', novaConversa);
+  $('#btn-new').addEventListener('click', newConv);
   $('#btn-ha-menu').addEventListener('click', () => toParent('claude-chat:ha-menu'));
 
   // ---------------- menu (phone) ----------------
-  function fecharMenu() {
-    $('#sidebar').classList.remove('aberta');
+  function closeMenu() {
+    $('#sidebar').classList.remove('open');
     $('#scrim').hidden = true;
   }
   $('#btn-menu').addEventListener('click', () => {
-    $('#sidebar').classList.add('aberta');
+    $('#sidebar').classList.add('open');
     $('#scrim').hidden = false;
   });
-  $('#scrim').addEventListener('click', fecharMenu);
+  $('#scrim').addEventListener('click', closeMenu);
 
   // ---------------- banners ----------------
   const banners = new Map();
   function setBanner(key, b) {
     if (b) banners.set(key, b); else banners.delete(key);
-    const box = $('#avisos');
+    const box = $('#banners');
     box.innerHTML = '';
     for (const [, v] of banners) {
-      const d = el('div', `banner${v.tipo === 'erro' ? ' erro' : ''}`);
-      d.append(el('span', null, esc(v.texto)));
-      if (v.acao) {
-        const btn = el('button', 'btn-ghost', esc(v.acao.texto));
+      const d = el('div', `banner${v.kind === 'error' ? ' error' : ''}`);
+      d.append(el('span', null, esc(v.text)));
+      if (v.action) {
+        const btn = el('button', 'btn-ghost', esc(v.action.text));
         btn.type = 'button';
-        btn.addEventListener('click', v.acao.fn);
+        btn.addEventListener('click', v.action.fn);
         d.append(btn);
       }
       box.append(d);
     }
   }
   let toastTimer = null;
-  function toastErro(texto) {
-    setBanner('toast', { tipo: 'erro', texto });
+  function toastError(text) {
+    setBanner('toast', { kind: 'error', text });
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => setBanner('toast', null), 6000);
   }
 
-  async function loadEstado(forcar) {
+  async function loadState(force) {
     try {
-      const e = await api(`api/estado${forcar ? '?forcar=1' : ''}`);
-      S.estado = e;
-      if (e.idioma && e.idioma !== 'auto' && e.idioma !== LANG_TAG) {
-        setLang(e.idioma);
-        renderLista();
+      const e = await api(`api/state${force ? '?force=1' : ''}`);
+      S.state = e;
+      if (e.language && e.language !== 'auto' && e.language !== LANG_TAG) {
+        setLang(e.language);
+        renderConvList();
       }
-      $('.nota').textContent = tr(e.confirmar === false ? 'footnote_noconfirm' : 'footnote');
-      const conta = e.conta || {};
-      const admin = e.utilizador ? e.utilizador.admin : true;
-      document.body.classList.toggle('nao-admin', !admin);
-      $('.tab[data-tab=instrucoes]').hidden = !admin;
-      $('#nao-admin').hidden = admin;
-      $('#versao').textContent = `Claude Chat ${e.versao}${e.utilizador && e.utilizador.nome ? ` · ${e.utilizador.nome}` : ''}`;
-      setBanner('conta', conta.loggedIn || conta.viaOpcao ? null : {
-        texto: tr('banner_login'),
-        acao: admin ? { texto: tr('login'), fn: () => abrirDefinicoes('conta') } : null,
+      $('.footnote').textContent = tr(e.confirm_changes === false ? 'footnote_noconfirm' : 'footnote');
+      const account = e.account || {};
+      const admin = e.user ? e.user.admin : true;
+      document.body.classList.toggle('not-admin', !admin);
+      $('.tab[data-tab=instructions]').hidden = !admin;
+      $('#not-admin').hidden = admin;
+      $('#version').textContent = `Claude Chat ${e.version}${e.user && e.user.name ? ` · ${e.user.name}` : ''}`;
+      setBanner('account', account.loggedIn || account.viaOption ? null : {
+        text: tr('banner_login'),
+        action: admin ? { text: tr('login'), fn: () => openSettings('account') } : null,
       });
       let mcp = null;
-      if (!e.mcp.configurado) mcp = { tipo: 'erro', texto: tr('banner_mcp_missing') };
-      else if (!e.mcp.ok) mcp = { tipo: 'erro', texto: tr('banner_mcp_err', { e: e.mcp.error || '?' }), acao: { texto: tr('retry'), fn: () => loadEstado(true) } };
-      else if (e.mcp.readOnlyMode) mcp = { texto: tr('banner_ro') };
+      if (!e.mcp.configured) mcp = { kind: 'error', text: tr('banner_mcp_missing') };
+      else if (!e.mcp.ok) mcp = { kind: 'error', text: tr('banner_mcp_err', { e: e.mcp.error || '?' }), action: { text: tr('retry'), fn: () => loadState(true) } };
+      else if (e.mcp.readOnlyMode) mcp = { text: tr('banner_ro') };
       setBanner('mcp', mcp);
-      if (!S.conv) renderTopo();
+      if (!S.conv) renderTopbar();
       return e;
     } catch (err) {
       console.warn(err);
@@ -846,162 +846,162 @@
 
   // ---------------- settings ----------------
   const dlg = $('#dlg');
-  function mostrarTab(tab) {
-    dlg.querySelectorAll('.tab').forEach((x) => x.classList.toggle('ativo', x.dataset.tab === tab));
-    dlg.querySelectorAll('.painel').forEach((p) => { p.hidden = p.dataset.painel !== tab; });
+  function showTab(tab) {
+    dlg.querySelectorAll('.tab').forEach((x) => x.classList.toggle('active', x.dataset.tab === tab));
+    dlg.querySelectorAll('.panel').forEach((p) => { p.hidden = p.dataset.panel !== tab; });
   }
-  dlg.querySelectorAll('.tab').forEach((x) => x.addEventListener('click', () => mostrarTab(x.dataset.tab)));
+  dlg.querySelectorAll('.tab').forEach((x) => x.addEventListener('click', () => showTab(x.dataset.tab)));
 
-  function renderConta() {
-    const c = S.estado?.conta || {};
-    const linha = $('#conta-estado');
+  function renderAccount() {
+    const c = S.state?.account || {};
+    const row = $('#account-state');
     if (c.loggedIn) {
-      linha.innerHTML = `<span class="ponto ok"></span> ${esc(tr('acc_signed', { e: c.email ? ` (${c.email})` : '' }))}`;
-    } else if (c.viaOpcao) {
-      linha.innerHTML = `<span class="ponto ok"></span> ${esc(tr(c.viaOpcao === 'api_key' ? 'acc_api_key' : 'acc_token'))}`;
+      row.innerHTML = `<span class="dot ok"></span> ${esc(tr('acc_signed', { e: c.email ? ` (${c.email})` : '' }))}`;
+    } else if (c.viaOption) {
+      row.innerHTML = `<span class="dot ok"></span> ${esc(tr(c.viaOption === 'api_key' ? 'acc_api_key' : 'acc_token'))}`;
     } else {
-      linha.innerHTML = `<span class="ponto mal"></span> ${esc(tr('acc_none'))}`;
+      row.innerHTML = `<span class="dot bad"></span> ${esc(tr('acc_none'))}`;
     }
-    const admin = S.estado?.utilizador ? S.estado.utilizador.admin : true;
+    const admin = S.state?.user ? S.state.user.admin : true;
     $('#btn-login').hidden = Boolean(c.loggedIn) || !admin;
     $('#btn-logout').hidden = !c.loggedIn || !admin;
   }
 
-  function renderSobre() {
-    const e = S.estado;
+  function renderConnection() {
+    const e = S.state;
     if (!e) return;
     const m = e.mcp || {};
-    const mcpTxt = !m.configurado ? tr('mcp_not_conf') : m.ok ? tr('mcp_ok', { n: m.tools }) + (m.readOnlyMode ? tr('mcp_ro') : '') : tr('mcp_err', { e: m.error || '?' });
-    const dot = !m.configurado || !m.ok ? 'mal' : m.readOnlyMode ? 'meio' : 'ok';
-    $('#sobre').innerHTML = `<dl class="tabela-estado">
-      <dt>${esc(tr('version'))}</dt><dd>${esc(e.versao)}</dd>
-      <dt>${esc(tr('ha_mcp'))}</dt><dd><span class="ponto ${dot}" style="display:inline-block;margin-right:6px"></span>${esc(mcpTxt)}</dd>
-      <dt>${esc(tr('default_model'))}</dt><dd>${esc(e.modelo)}</dd>
-      <dt>${esc(tr('assist_model'))}</dt><dd>${esc(e.modelo_assist || 'haiku')}</dd>
-      <dt>${esc(tr('language'))}</dt><dd>${esc(!e.idioma || e.idioma === 'auto' ? `${tr('lang_auto')} (${LANG_TAG})` : e.idioma)}</dd>
-      <dt>${esc(tr('confirm_changes'))}</dt><dd>${esc(tr(e.confirmar ? 'yes' : 'no'))}</dd>
+    const mcpTxt = !m.configured ? tr('mcp_not_conf') : m.ok ? tr('mcp_ok', { n: m.tools }) + (m.readOnlyMode ? tr('mcp_ro') : '') : tr('mcp_err', { e: m.error || '?' });
+    const dot = !m.configured || !m.ok ? 'bad' : m.readOnlyMode ? 'partial' : 'ok';
+    $('#about').innerHTML = `<dl class="state-table">
+      <dt>${esc(tr('version'))}</dt><dd>${esc(e.version)}</dd>
+      <dt>${esc(tr('ha_mcp'))}</dt><dd><span class="dot ${dot}" style="display:inline-block;margin-right:6px"></span>${esc(mcpTxt)}</dd>
+      <dt>${esc(tr('default_model'))}</dt><dd>${esc(e.model)}</dd>
+      <dt>${esc(tr('assist_model'))}</dt><dd>${esc(e.assist_model || 'haiku')}</dd>
+      <dt>${esc(tr('language'))}</dt><dd>${esc(!e.language || e.language === 'auto' ? `${tr('lang_auto')} (${LANG_TAG})` : e.language)}</dd>
+      <dt>${esc(tr('confirm_changes'))}</dt><dd>${esc(tr(e.confirm_changes ? 'yes' : 'no'))}</dd>
     </dl>
-    <div class="assist-bloco" ${e.utilizador && !e.utilizador.admin ? 'hidden' : ''}>
+    <div class="assist-block" ${e.user && !e.user.admin ? 'hidden' : ''}>
       <h3>${esc(tr('assist_title'))}</h3>
-      <p class="ajuda">${tr('assist_help')}</p>
-      <dl class="tabela-estado" id="assist-dados"><dt>${esc(tr('url'))}</dt><dd>…</dd><dt>${esc(tr('token'))}</dt><dd>…</dd></dl>
+      <p class="help">${tr('assist_help')}</p>
+      <dl class="state-table" id="assist-info"><dt>${esc(tr('url'))}</dt><dd>…</dd><dt>${esc(tr('token'))}</dt><dd>…</dd></dl>
     </div>`;
-    if (!e.utilizador || e.utilizador.admin) loadAssistInfo();
+    if (!e.user || e.user.admin) loadAssistInfo();
   }
 
   async function loadAssistInfo() {
     try {
       const r = await api('api/assist/token');
-      const box = $('#assist-dados');
+      const box = $('#assist-info');
       if (!box) return;
       box.innerHTML = '';
-      const linha = (rot, valor, segredo) => {
-        box.append(el('dt', null, esc(rot)));
+      const row = (label, value, secret) => {
+        box.append(el('dt', null, esc(label)));
         const dd = el('dd', 'mono');
         const span = el('span');
-        span.textContent = segredo ? '•'.repeat(16) : valor;
+        span.textContent = secret ? '•'.repeat(16) : value;
         dd.append(span, ' ');
-        if (segredo) {
-          const ver = el('button', 'btn-link', esc(tr('show')));
-          ver.type = 'button';
-          ver.addEventListener('click', () => {
-            const vis = span.textContent === valor;
-            span.textContent = vis ? '•'.repeat(16) : valor;
-            ver.textContent = tr(vis ? 'show' : 'hide');
+        if (secret) {
+          const showBtn = el('button', 'btn-link', esc(tr('show')));
+          showBtn.type = 'button';
+          showBtn.addEventListener('click', () => {
+            const shown = span.textContent === value;
+            span.textContent = shown ? '•'.repeat(16) : value;
+            showBtn.textContent = tr(shown ? 'show' : 'hide');
           });
-          dd.append(ver, ' ');
+          dd.append(showBtn, ' ');
         }
-        const cop = el('button', 'btn-link', esc(tr('copy')));
-        cop.type = 'button';
-        cop.addEventListener('click', async () => {
+        const copyBtn = el('button', 'btn-link', esc(tr('copy')));
+        copyBtn.type = 'button';
+        copyBtn.addEventListener('click', async () => {
           try {
-            await navigator.clipboard.writeText(valor);
-            cop.textContent = tr('copied');
+            await navigator.clipboard.writeText(value);
+            copyBtn.textContent = tr('copied');
           } catch {
-            span.textContent = valor;
-            cop.textContent = tr('select_copy');
+            span.textContent = value;
+            copyBtn.textContent = tr('select_copy');
           }
-          setTimeout(() => { cop.textContent = tr('copy'); }, 2000);
+          setTimeout(() => { copyBtn.textContent = tr('copy'); }, 2000);
         });
-        dd.append(cop);
+        dd.append(copyBtn);
         box.append(dd);
       };
-      linha(tr('url'), r.url, false);
-      linha(tr('token'), r.token, true);
+      row(tr('url'), r.url, false);
+      row(tr('token'), r.token, true);
     } catch (e) {
       console.warn(e);
     }
   }
 
-  async function abrirDefinicoes(tab = 'conta') {
-    mostrarTab(tab);
+  async function openSettings(tab = 'account') {
+    showTab(tab);
     msg('#login-msg', '');
     msg('#instr-msg', '');
     if (!dlg.open) dlg.showModal();
-    fecharMenu();
-    renderConta();
-    renderSobre();
-    await loadEstado();
-    renderConta();
-    renderSobre();
-    if (S.estado?.utilizador && !S.estado.utilizador.admin) return;
+    closeMenu();
+    renderAccount();
+    renderConnection();
+    await loadState();
+    renderAccount();
+    renderConnection();
+    if (S.state?.user && !S.state.user.admin) return;
     try {
-      const r = await api(`api/instrucoes?lang=${encodeURIComponent(LANG_TAG)}`);
-      $('#instrucoes').value = r.texto;
-      $('#instr-caminho').textContent = r.caminho;
+      const r = await api(`api/instructions?lang=${encodeURIComponent(LANG_TAG)}`);
+      $('#instructions').value = r.text;
+      $('#instr-path').textContent = r.path;
     } catch (e) {
-      msg('#instr-msg', e.message, 'erro');
+      msg('#instr-msg', e.message, 'error');
     }
   }
-  $('#btn-definicoes').addEventListener('click', () => abrirDefinicoes('conta'));
+  $('#btn-settings').addEventListener('click', () => openSettings('account'));
 
-  function msg(sel, texto, tipo) {
+  function msg(sel, text, kind) {
     const m = $(sel);
-    m.textContent = texto || '';
-    m.className = `msg${tipo ? ` ${tipo}` : ''}`;
+    m.textContent = text || '';
+    m.className = `msg${kind ? ` ${kind}` : ''}`;
   }
-  const authMsg = (r) => `${r.error ? tr(r.error) : tr('failed')} ${r.detalhe || ''}`.trim();
+  const authMsg = (r) => `${r.error ? tr(r.error) : tr('failed')} ${r.detail || ''}`.trim();
 
   $('#btn-login').addEventListener('click', async () => {
     const b = $('#btn-login');
     b.disabled = true;
     msg('#login-msg', tr('login_preparing'));
     try {
-      const r = await api('api/auth/iniciar', { method: 'POST' });
+      const r = await api('api/auth/start', { method: 'POST' });
       if (r.ok) {
         $('#login-link').href = r.url;
-        $('#login-passos').hidden = false;
-        $('#login-codigo').value = '';
+        $('#login-steps').hidden = false;
+        $('#login-code').value = '';
         msg('#login-msg', '');
-        $('#login-codigo').focus();
+        $('#login-code').focus();
       } else {
-        msg('#login-msg', authMsg(r), 'erro');
+        msg('#login-msg', authMsg(r), 'error');
       }
     } catch (e) {
-      msg('#login-msg', e.message, 'erro');
+      msg('#login-msg', e.message, 'error');
     } finally {
       b.disabled = false;
     }
   });
 
-  $('#btn-login-codigo').addEventListener('click', async () => {
-    const b = $('#btn-login-codigo');
-    const codigo = $('#login-codigo').value.trim();
-    if (!codigo) return;
+  $('#btn-login-code').addEventListener('click', async () => {
+    const b = $('#btn-login-code');
+    const code = $('#login-code').value.trim();
+    if (!code) return;
     b.disabled = true;
     msg('#login-msg', tr('login_checking'));
     try {
-      const r = await api('api/auth/codigo', { method: 'POST', body: { codigo } });
+      const r = await api('api/auth/code', { method: 'POST', body: { code } });
       if (r.ok) {
         msg('#login-msg', tr('login_ok'), 'ok');
-        $('#login-passos').hidden = true;
-        await loadEstado(true);
-        renderConta();
+        $('#login-steps').hidden = true;
+        await loadState(true);
+        renderAccount();
       } else {
-        msg('#login-msg', authMsg(r), 'erro');
+        msg('#login-msg', authMsg(r), 'error');
       }
     } catch (e) {
-      msg('#login-msg', e.message, 'erro');
+      msg('#login-msg', e.message, 'error');
     } finally {
       b.disabled = false;
     }
@@ -1010,38 +1010,38 @@
   $('#btn-logout').addEventListener('click', async () => {
     if (!window.confirm(tr('logout_confirm'))) return;
     try {
-      await api('api/auth/sair', { method: 'POST' });
-      await loadEstado(true);
-      renderConta();
+      await api('api/auth/logout', { method: 'POST' });
+      await loadState(true);
+      renderAccount();
       msg('#login-msg', tr('logged_out'));
     } catch (e) {
-      msg('#login-msg', e.message, 'erro');
+      msg('#login-msg', e.message, 'error');
     }
   });
 
-  $('#btn-instr-guardar').addEventListener('click', async () => {
+  $('#btn-instr-save').addEventListener('click', async () => {
     try {
-      await api('api/instrucoes', { method: 'PUT', body: { texto: $('#instrucoes').value } });
+      await api('api/instructions', { method: 'PUT', body: { text: $('#instructions').value } });
       msg('#instr-msg', tr('saved'), 'ok');
     } catch (e) {
-      msg('#instr-msg', e.message, 'erro');
+      msg('#instr-msg', e.message, 'error');
     }
   });
 
-  $('#btn-testar').addEventListener('click', async () => {
-    $('#sobre').innerHTML = `<p class="ajuda">${esc(tr('testing'))}</p>`;
-    await loadEstado(true);
-    renderSobre();
+  $('#btn-test').addEventListener('click', async () => {
+    $('#about').innerHTML = `<p class="help">${esc(tr('testing'))}</p>`;
+    await loadState(true);
+    renderConnection();
   });
 
   // ---------------- start ----------------
   setLang(LANG_TAG);
   (async () => {
-    await loadEstado();
+    await loadState();
     const last = store.get('claude-chat-conv');
     connect();
-    loadLista();
-    if (last) abrirConversa(last); else novaConversa();
-    setInterval(() => loadEstado(), 5 * 60 * 1000);
+    loadConvList();
+    if (last) openConv(last); else newConv();
+    setInterval(() => loadState(), 5 * 60 * 1000);
   })();
 })();

@@ -11,6 +11,9 @@ alguma coisa.
 > **Projeto da comunidade, em beta.** Não é um produto oficial da Anthropic nem do Home
 > Assistant, nem está associado a nenhum deles.
 
+[![Adicionar repositório](https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg)](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Fcandidotsa%2Fha-claude-chat)
+[![Abrir no HACS](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=candidotsa&repository=ha-claude-chat&category=integration)
+
 ## O que faz
 
 - Chat na barra lateral do HA, no computador e na app Companion, com respostas em tempo real.
@@ -74,18 +77,58 @@ alguma coisa.
 | Opção | O que faz |
 |---|---|
 | `mcp_url` | Endereço do ha-mcp com o caminho secreto. |
-| `modelo` | Modelo das conversas novas: `opus`, `sonnet` ou `haiku`. |
-| `modelo_assist` | Modelo usado pelo Assist (voz). O `haiku` é o mais rápido. |
-| `idioma` | Língua da interface e das respostas: `auto` (segue o Home Assistant), `en` ou `pt`. |
-| `confirmar_alteracoes` | Pede confirmação antes de o Claude alterar alguma coisa. Desligado, o Assist também pode mudar configuração. |
+| `model` | Modelo das conversas novas: `opus`, `sonnet` ou `haiku`. |
+| `assist_model` | Modelo usado pelo Assist (voz). O `haiku` é o mais rápido. |
+| `language` | Língua da interface e das respostas: `auto` (segue o Home Assistant), `en` ou `pt`. |
+| `confirm_changes` | Pede confirmação antes de o Claude alterar alguma coisa. Desligado, o Assist também pode mudar configuração. |
 | `anthropic_api_key` | Opcional. Chave de API em vez da subscrição (paga à parte). |
-| `token_claude` | Opcional. Token de longa duração criado com `claude setup-token`. |
+| `claude_token` | Opcional. Token de longa duração criado com `claude setup-token`. |
+
+Com o Home Assistant em português, estas opções aparecem com nomes e descrições em português
+(«Modelo por omissão», «Língua»…). Até à versão 0.5 as opções tinham nomes portugueses
+(`modelo`, `idioma`…); ao atualizar, a app copia os valores antigos para os nomes novos no
+primeiro arranque.
+
+## Como funciona
+
+A app corre um pequeno servidor Node.js atrás do ingress do Home Assistant. Cada mensagem
+arranca o [Claude Agent SDK](https://www.npmjs.com/package/@anthropic-ai/claude-agent-sdk) com o
+servidor ha-mcp ligado. As ferramentas de leitura correm sozinhas; as que alteram alguma coisa
+passam por um cartão de confirmação na interface. O acesso a ficheiros fica limitado à pasta de
+configuração da própria app, onde está o ficheiro de instruções.
+
+A integração (`custom_components/claude_chat`) regista um agente de conversa que envia cada
+frase do Assist à app pela rede interna, autenticado com um token. Acrescenta também um painel
+na barra lateral para todos os utilizadores: o Home Assistant autentica o utilizador e a
+integração serve a interface da app, dizendo-lhe quem é o utilizador e se é administrador.
+
+## Traduções
+
+Tudo está escrito em inglês, com tradução para português:
+
+| Parte | Ficheiros |
+|---|---|
+| Opções da app (separador Configuração) | `claude_chat/translations/<língua>.yaml` |
+| Integração (configuração e opções) | `custom_components/claude_chat/translations/<língua>.json` (o `strings.json` é o original em inglês) |
+| Interface do chat | a tabela `I18N` em `claude_chat/app/public/app.js` |
+| Mensagens do servidor (erros, Assist) | `claude_chat/app/lib/i18n.mjs` |
+
+Para acrescentar uma língua, copia as entradas em inglês, traduz e abre um pull request.
 
 ## Privacidade
 
-As conversas e o ficheiro de instruções ficam guardados na app e entram nas cópias de
-segurança do HA. As tuas mensagens, e os dados da casa que o Claude consulta para responder,
+As conversas e o ficheiro de instruções ficam guardados na app (`/data` e
+`/addon_configs/<id>_claude_chat`) e entram nas cópias de segurança do HA. As tuas mensagens, e os dados da casa que o Claude consulta para responder,
 são enviados à Anthropic para gerar as respostas.
+
+## Resolução de problemas
+
+- **«Sem sessão iniciada»**: abre Definições → Conta e inicia sessão outra vez.
+- **«Não consigo ligar ao ha-mcp»**: confirma o `mcp_url` (com o caminho `/private_…`) e que a
+  app ha-mcp está a correr. Usa *Testar ligação* em Definições → Ligação.
+- **O Claude não consegue alterar nada**: desliga o *Read Only Mode* na app ha-mcp e reinicia-a.
+- **O Assist diz que não chega à app**: confirma que a app está a correr e que o URL da
+  integração é `http://<nome da app>:8099`, como aparece em Definições → Ligação.
 
 ## Licença
 
